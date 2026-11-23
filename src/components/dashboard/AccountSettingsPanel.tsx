@@ -36,8 +36,12 @@ export function AccountSettingsPanel() {
 
 	useEffect(() => {
 		if (user) {
-			setFirstName(user.firstName ?? '');
-			setLastName(user.lastName ?? '');
+			const timeoutId = window.setTimeout(() => {
+				setFirstName(user.firstName ?? '');
+				setLastName(user.lastName ?? '');
+			}, 0);
+
+			return () => window.clearTimeout(timeoutId);
 		}
 	}, [user]);
 

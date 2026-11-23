@@ -302,6 +302,12 @@ export const createSubscriptionCheckout = async (
 		)
 		.limit(1);
 	if (existing) {
+		console.info('[billing] Existing subscription prevents new checkout', {
+			userId,
+			localSubscriptionId: existing.id,
+			razorpaySubscriptionId: existing.razorpaySubscriptionId,
+			status: existing.status,
+		});
 		if (
 			(existing.status === 'created' || existing.status === 'authenticated') &&
 			existing.razorpaySubscriptionId
@@ -346,6 +352,11 @@ export const createSubscriptionCheckout = async (
 		});
 
 	const razorpaySubscriptionId = stringValue(razorpaySubscription.id);
+	console.info('[billing] Razorpay subscription created', {
+		userId,
+		razorpaySubscriptionId,
+		status: razorpaySubscription.status,
+	});
 	if (!razorpaySubscriptionId) {
 		throw ApiError.internal('Razorpay returned an invalid subscription ID');
 	}
@@ -408,6 +419,16 @@ export const verifySubscriptionPayment = async (
 		getRazorpaySubscription(input.razorpay_subscription_id),
 		getRazorpayPayment(input.razorpay_payment_id),
 	]);
+	console.info('[billing] Razorpay payment verification lookup completed', {
+		userId,
+		subscriptionId: input.razorpay_subscription_id,
+		paymentId: input.razorpay_payment_id,
+		subscriptionStatus: razorpaySubscription.status,
+		paymentStatus: razorpayPayment.status,
+		paymentSubscriptionId: razorpayPayment.subscription_id,
+		amountPaise: razorpayPayment.amount,
+		currency: razorpayPayment.currency,
+	});
 	if (
 		razorpaySubscription.id !== input.razorpay_subscription_id ||
 		(razorpayPayment.subscription_id &&
@@ -494,6 +515,15 @@ export const verifySubscriptionPayment = async (
 				})
 				.where(eq(usersTable.id, userId));
 		}
+		console.info('[billing] Payment verification persisted', {
+			userId,
+			localSubscriptionId: subscription.id,
+			subscriptionId: input.razorpay_subscription_id,
+			paymentId: input.razorpay_payment_id,
+			persistedSubscriptionStatus: updated.status,
+			userUpgraded: resolvedStatus === 'active',
+			tokenAllowance: subscription.monthlyTokenAllowance,
+		});
 
 		return updated;
 	});
@@ -611,6 +641,12 @@ export const handleRazorpayWebhook = async (
 	const subId = webhookSubscriptionId(payload);
 	const entity = nestedEntity(payload, 'subscription');
 	const status = eventStatus(webhook.event, entity);
+	console.info('[billing] Razorpay webhook received and verified', {
+		event: webhook.event,
+		eventId,
+		subscriptionId: subId,
+		resolvedStatus: status,
+	});
 	const periodStart = dateFromEpoch(entity?.current_start);
 	const periodEnd =
 		dateFromEpoch(entity?.current_end) ?? dateFromEpoch(entity?.charge_at);
@@ -655,6 +691,13 @@ export const handleRazorpayWebhook = async (
 		await writePaymentOrder(tx, payload, localSubscription, webhook.event);
 
 		if (!localSubscription || !status) {
+			console.warn('[billing] Webhook did not update a subscription', {
+				event: webhook.event,
+				eventId,
+				subscriptionId: subId,
+				localSubscriptionFound: Boolean(localSubscription),
+				statusResolved: Boolean(status),
+			});
 			return { accepted: true, duplicate: false };
 		}
 
@@ -746,6 +789,16 @@ export const handleRazorpayWebhook = async (
 				})
 				.where(eq(usersTable.id, localSubscription.userId));
 		}
+		console.info('[billing] Webhook subscription update persisted', {
+			event: webhook.event,
+			eventId,
+			userId: localSubscription.userId,
+			localSubscriptionId: localSubscription.id,
+			subscriptionId: subId,
+			status,
+			userUpgraded: status === 'active',
+			tokenAllowance: localSubscription.monthlyTokenAllowance,
+		});
 
 		return { accepted: true, duplicate: false };
 	});

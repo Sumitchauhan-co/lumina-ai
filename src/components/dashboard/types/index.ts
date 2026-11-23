@@ -109,7 +109,13 @@ export interface RazorpayCheckoutInstance {
 	open: () => void;
 	on: (
 		event: string,
-		callback: (resp: { error?: { description?: string } }) => void,
+		callback: (resp: {
+			error?: {
+				code?: string;
+				description?: string;
+				reason?: string;
+			};
+		}) => void,
 	) => void;
 }
 

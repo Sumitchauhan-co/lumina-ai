@@ -11,6 +11,9 @@ export const POST = async (request: NextRequest) => {
 		const result = await handleRazorpayWebhook(rawBody, signature, eventId);
 		return ApiResponse.ok('Razorpay webhook processed successfully', result);
 	} catch (error) {
+		console.error('[billing] Razorpay webhook request failed', {
+			error: error instanceof Error ? error.message : error,
+		});
 		return handleApiError(error);
 	}
 };

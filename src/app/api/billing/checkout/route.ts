@@ -13,6 +13,10 @@ export const POST = authenticate(async (request, { user }) =>
 				await createSubscriptionCheckout(user.id, input),
 			);
 		} catch (error) {
+			console.error('[billing] Checkout API request failed', {
+				userId: user.id,
+				error: error instanceof Error ? error.message : error,
+			});
 			return handleApiError(error);
 		}
 	}),

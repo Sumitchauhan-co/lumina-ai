@@ -40,7 +40,13 @@ export function useDashboardBilling({ autoLoad = true }: { autoLoad?: boolean } 
 	}, [setSubscriptionDetails]);
 
 	useEffect(() => {
-		if (autoLoad) void refreshBilling();
+		if (!autoLoad) return;
+
+		const timeoutId = window.setTimeout(() => {
+			void refreshBilling();
+		}, 0);
+
+		return () => window.clearTimeout(timeoutId);
 	}, [autoLoad, refreshBilling]);
 
 	return { billingStatus, isLoading, error, refreshBilling };

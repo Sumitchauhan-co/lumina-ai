@@ -179,10 +179,15 @@ export function BillingPage({ className }: BillingPageClientProps) {
 	};
 
 	useEffect(() => {
-		void loadBillingStatus();
+		const timeoutId = window.setTimeout(() => {
+			void loadBillingStatus();
+		}, 0);
+
+		return () => window.clearTimeout(timeoutId);
 	}, [loadBillingStatus]);
 
 	const handleUpgradePro = async () => {
+		console.info('[billing] Starting Pro checkout');
 		setErrorMessage(null);
 		setStatusMessage(null);
 
@@ -201,6 +206,11 @@ export function BillingPage({ className }: BillingPageClientProps) {
 			});
 
 			const session = checkoutRes.data.data ?? checkoutRes.data;
+			console.info('[billing] Checkout session created', {
+				subscriptionId: session.razorpaySubscriptionId,
+				localSubscriptionId: session.subscriptionId,
+				keyIdPresent: Boolean(session.keyId),
+			});
 			if (!session.keyId || !session.razorpaySubscriptionId) {
 				throw new Error(
 					'The billing server returned an incomplete checkout session.',
@@ -226,14 +236,27 @@ export function BillingPage({ className }: BillingPageClientProps) {
 					color: '#4f46e5',
 				},
 				handler: async (paymentResp: RazorpayCheckoutSuccessResponse) => {
+					console.info('[billing] Razorpay checkout success callback', {
+						paymentId: paymentResp.razorpay_payment_id,
+						subscriptionId: paymentResp.razorpay_subscription_id,
+						signaturePresent: Boolean(paymentResp.razorpay_signature),
+					});
 					try {
-						await api.post('/api/billing/verify', paymentResp);
+						const verifyResponse = await api.post('/api/billing/verify', paymentResp);
+						console.info('[billing] Payment verification response', verifyResponse.data);
 						setStatusMessage(
 							'Payment verified! Updating your subscription and monthly token allowance.',
 						);
 						await fetchUser();
-						await loadBillingStatus();
+						const refreshedBilling = await loadBillingStatus();
+						console.info('[billing] Billing state after verification', {
+							planType: refreshedBilling?.planType,
+							passStatus: refreshedBilling?.passStatus,
+							subscriptionStatus: refreshedBilling?.subscription?.status,
+							monthlyTokenAllowance: refreshedBilling?.quota.monthlyTokenAllowance,
+						});
 					} catch (verifyErr) {
+						console.error('[billing] Payment verification failed', verifyErr);
 						setErrorMessage(
 							extractApiErrorMessage(
 								verifyErr,
@@ -244,12 +267,18 @@ export function BillingPage({ className }: BillingPageClientProps) {
 				},
 				modal: {
 					ondismiss: () => {
+						console.info('[billing] Razorpay checkout dismissed');
 						setIsStartingCheckout(false);
 					},
 				},
 			});
 
 			rzp.on('payment.failed', (resp) => {
+				console.error('[billing] Razorpay payment.failed event', {
+					code: resp.error?.code,
+					description: resp.error?.description,
+					reason: resp.error?.reason,
+				});
 				setErrorMessage(
 					resp.error?.description ??
 						'Payment failed or was declined by Razorpay.',
@@ -258,6 +287,7 @@ export function BillingPage({ className }: BillingPageClientProps) {
 
 			rzp.open();
 		} catch (err) {
+			console.error('[billing] Unable to start Pro checkout', err);
 			setErrorMessage(
 				extractApiErrorMessage(err, 'Unable to initiate Pro checkout.'),
 			);
@@ -341,6 +371,14 @@ export function BillingPage({ className }: BillingPageClientProps) {
 			['created', 'authenticated', 'pending', 'paused'].includes(
 				billing.subscription.status,
 			));
+	if (billing.subscription) {
+		console.info('[billing] Current subscription state', {
+			localSubscriptionId: billing.subscription.id,
+			razorpaySubscriptionId: billing.subscription.razorpaySubscriptionId,
+			status: billing.subscription.status,
+			checkoutBlocked: isCheckoutBlocked,
+		});
+	}
 	const effectiveAllowance =
 		monthlyTokenAllowance > 0
 			? monthlyTokenAllowance
