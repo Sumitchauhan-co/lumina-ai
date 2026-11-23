@@ -543,13 +543,15 @@ export default function ChatWorkspace() {
 						</span>
 					</div>
 					<div className="flex items-center gap-2">
-						<button
-							type="button"
-							onClick={() => router.push('/dashboard')}
-							className="hidden items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 transition hover:bg-amber-500/20 dark:text-amber-300 sm:flex"
-						>
-							<Zap className="h-3.5 w-3.5" /> Upgrade Pro
-						</button>
+						{!hasProAccess && (
+							<button
+								type="button"
+								onClick={() => router.push('/dashboard')}
+								className="hidden cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 transition hover:bg-amber-500/20 sm:flex dark:text-amber-300"
+							>
+								<Zap className="h-3.5 w-3.5" /> Upgrade Pro
+							</button>
+						)}
 						<ModeToggle />
 					</div>
 				</header>
@@ -563,7 +565,7 @@ export default function ChatWorkspace() {
 							<button
 								type="button"
 								onClick={() => router.push('/dashboard')}
-								className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-white hover:bg-amber-600"
+								className="shrink-0 cursor-pointer rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-white hover:bg-amber-600"
 							>
 								Upgrade to Pro
 							</button>
