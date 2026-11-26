@@ -1,7 +1,7 @@
 'use client';
 
-import { Menu, Zap } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { Bell, BellOff, Menu, Zap } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import {
 	useCallback,
 	useEffect,
@@ -20,6 +20,12 @@ import {
 	useEditChatMessage,
 	useSendChatMessage,
 } from '@/features/chat/hooks/chat';
+import { usePagePresence } from '@/features/notifications/hooks/usePagePresence';
+import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
+import type {
+	ChatAttachmentInput,
+	ChatAttachmentPreview,
+} from '@/features/chat/models/chat.model';
 import { useAuthStore } from '@/store/store';
 import api from '@/utils/api';
 
@@ -42,6 +48,7 @@ export interface Message {
 	content: string;
 	timestamp: string;
 	model?: string;
+	attachments?: ChatAttachmentPreview[];
 }
 
 export interface ChatItem {
@@ -78,8 +85,8 @@ const AVAILABLE_MODELS: LLMModel[] = [
 		tier: 'Pro',
 	},
 	{
-		id: 'anthropic/claude-3.5-haiku',
-		name: 'Claude 3.5 Haiku',
+		id: 'anthropic/claude-haiku-4.5',
+		name: 'Claude Haiku 4.5',
 		description: 'Quick, capable responses for writing and analysis.',
 		tier: 'Pro',
 	},
@@ -90,6 +97,86 @@ const AVAILABLE_MODELS: LLMModel[] = [
 		tier: 'Pro',
 	},
 ];
+
+const MAX_TEXT_FILE_LENGTH = 20_000;
+const TEXT_FILE_EXTENSIONS = new Set([
+	'.txt',
+	'.md',
+	'.csv',
+	'.json',
+	'.ts',
+	'.tsx',
+	'.js',
+	'.jsx',
+	'.py',
+	'.cpp',
+	'.c',
+	'.h',
+	'.sql',
+	'.html',
+	'.css',
+]);
+
+const readFileAsDataUrl = (file: File, mimeType?: string) =>
+	new Promise<string>((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => {
+			if (typeof reader.result === 'string') {
+				resolve(
+					mimeType
+						? reader.result.replace(
+								/^data:[^;,]*;base64,/,
+								`data:${mimeType};base64,`,
+							)
+						: reader.result,
+				);
+			}
+			else reject(new Error(`Could not read ${file.name}.`));
+		};
+		reader.onerror = () =>
+			reject(reader.error ?? new Error(`Could not read ${file.name}.`));
+		reader.readAsDataURL(file);
+	});
+
+const serializeAttachment = async (file: File): Promise<ChatAttachmentInput> => {
+	const extension = file.name.includes('.')
+		? file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
+		: '';
+
+	if (
+		file.type === 'application/pdf' ||
+		(!file.type && extension === '.pdf')
+	) {
+		return {
+			type: 'pdf',
+			filename: file.name,
+			mimeType: 'application/pdf',
+			size: file.size,
+			dataUrl: await readFileAsDataUrl(file, 'application/pdf'),
+		};
+	}
+	if (file.type.startsWith('image/')) {
+		return {
+			type: 'image',
+			filename: file.name,
+			mimeType: file.type,
+			size: file.size,
+			dataUrl: await readFileAsDataUrl(file),
+		};
+	}
+	if (TEXT_FILE_EXTENSIONS.has(extension)) {
+		const text = await file.text();
+		const truncated = text.length > MAX_TEXT_FILE_LENGTH;
+		return {
+			type: 'text',
+			filename: file.name,
+			mimeType: file.type || 'text/plain',
+			size: file.size,
+			text: `${text.slice(0, MAX_TEXT_FILE_LENGTH)}${truncated ? '\n[File content truncated at 20,000 characters.]' : ''}`,
+		};
+	}
+	throw new Error(`${file.name} is not a supported file type.`);
+};
 
 const formatTime = (value: string | Date) => {
 	const date = value instanceof Date ? value : new Date(value);
@@ -118,6 +205,7 @@ const toHistory = (
 
 export default function ChatWorkspace() {
 	const router = useRouter();
+	const pathname = usePathname() ?? '/';
 	const clearAuth = useAuthStore((state) => state.clearAuth);
 	const isHydrated = useAuthStore((state) => state.isHydrated);
 	const fetchUser = useAuthStore((state) => state.fetchUser);
@@ -139,6 +227,7 @@ export default function ChatWorkspace() {
 		AVAILABLE_MODELS[0],
 	);
 	const [inputPrompt, setInputPrompt] = useState('');
+	const [attachments, setAttachments] = useState<File[]>([]);
 	const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
 	const [editingContent, setEditingContent] = useState('');
 	const [isGenerating, setIsGenerating] = useState(false);
@@ -150,6 +239,9 @@ export default function ChatWorkspace() {
 	const editChatMessage = useEditChatMessage();
 	const messagesEndRef = useRef<HTMLDivElement | null>(null);
 	const activeRequest = useRef<AbortController | null>(null);
+	const pushNotifications = usePushNotifications();
+
+	usePagePresence(pathname, currentChatId);
 
 	useEffect(() => {
 		const handleExpiredSession = () => {
@@ -188,6 +280,7 @@ export default function ChatWorkspace() {
 
 	const openConversation = useCallback(async (conversationId: string) => {
 		activeRequest.current?.abort();
+		setAttachments([]);
 		setEditingMessageId(null);
 		setEditingContent('');
 		activeRequest.current = null;
@@ -255,7 +348,16 @@ export default function ChatWorkspace() {
 			try {
 				await fetchUser();
 				const items = await loadConversationList();
-				if (!cancelled && items[0]) await openConversation(items[0].id);
+				const requestedConversationId = new URLSearchParams(
+					window.location.search,
+				).get('conversationId');
+				const requestedConversation = items.find(
+					(item) => item.id === requestedConversationId,
+				);
+				const initialConversation = requestedConversation ?? items[0];
+				if (!cancelled && initialConversation) {
+					await openConversation(initialConversation.id);
+				}
 			} catch {
 				if (!cancelled) {
 					const currentUser = useAuthStore.getState().user;
@@ -278,6 +380,7 @@ export default function ChatWorkspace() {
 
 	const handleNewChat = () => {
 		activeRequest.current?.abort();
+		setAttachments([]);
 		setEditingMessageId(null);
 		setEditingContent('');
 		activeRequest.current = null;
@@ -304,7 +407,8 @@ export default function ChatWorkspace() {
 
 	const handleSendMessage = async (submittedText: string = inputPrompt) => {
 		const content = submittedText.trim();
-		if (!content || isGenerating) return;
+		const selectedAttachments = [...attachments];
+		if ((!content && selectedAttachments.length === 0) || isGenerating) return;
 		const wordCount = content.split(/\s+/u).filter(Boolean).length;
 		if (wordCount > 1_000) {
 			setErrorMessage('A message can contain up to 1,000 words.');
@@ -313,40 +417,63 @@ export default function ChatWorkspace() {
 
 		setErrorMessage(null);
 		setQuotaReached(false);
-		setInputPrompt('');
 		setIsGenerating(true);
-		const userMessage: Message = {
-			id: crypto.randomUUID(),
-			role: 'user',
-			content,
-			timestamp: formatTime(new Date()),
-		};
 		const assistantId = crypto.randomUUID();
 		const controller = new AbortController();
 		activeRequest.current = controller;
-		setMessages((current) => [
-			...current,
-			userMessage,
-			{
-				id: assistantId,
-				role: 'assistant',
-				content: '',
-				timestamp: formatTime(new Date()),
-				model: selectedModel.id,
-			},
-		]);
 
 		try {
+			const preparedAttachments = await Promise.all(
+				selectedAttachments.map(serializeAttachment),
+			);
+			if (controller.signal.aborted) return;
+
+			setInputPrompt('');
+			setAttachments([]);
+			const userMessage: Message = {
+				id: crypto.randomUUID(),
+				role: 'user',
+				content,
+				timestamp: formatTime(new Date()),
+				attachments: preparedAttachments.map((attachment) => ({
+					type: attachment.type,
+					filename: attachment.filename,
+					mimeType: attachment.mimeType,
+					size: attachment.size,
+					...(attachment.type === 'image'
+						? { dataUrl: attachment.dataUrl }
+						: {}),
+				})),
+			};
+			setMessages((current) => [
+				...current,
+				userMessage,
+				{
+					id: assistantId,
+					role: 'assistant',
+					content: '',
+					timestamp: formatTime(new Date()),
+					model: selectedModel.id,
+				},
+			]);
+
 			await sendChatMessage.mutateAsync({
 				...(currentChatId ? { conversationId: currentChatId } : {}),
 				content,
+				...(preparedAttachments.length
+					? { attachments: preparedAttachments }
+					: {}),
 				model: selectedModel.id,
 				signal: controller.signal,
 				onEvent: (event) => {
 					if (event.type === 'meta') {
 						setCurrentChatId(event.conversationId);
+						const titleSource =
+							content || preparedAttachments[0]?.filename || 'File attachment';
 						const title =
-							content.length > 52 ? `${content.slice(0, 52)}…` : content;
+							titleSource.length > 52
+								? `${titleSource.slice(0, 52)}…`
+								: titleSource;
 						const record: ConversationRecord = {
 							id: event.conversationId,
 							title,
@@ -394,7 +521,10 @@ export default function ChatWorkspace() {
 			}
 			setMessages((current) =>
 				current.filter(
-					(message) => message.id !== assistantId || message.content,
+					(message) =>
+						message.id !== assistantId ||
+						message.content ||
+						message.role === 'user',
 				),
 			);
 		} finally {
@@ -470,6 +600,7 @@ export default function ChatWorkspace() {
 			const deletingCurrentConversation = currentChatId === chatId;
 			updateHistory(items, deletingCurrentConversation ? null : currentChatId);
 			if (deletingCurrentConversation) {
+				setAttachments([]);
 				setCurrentChatId(null);
 				setMessages([]);
 				setSelectedModel(AVAILABLE_MODELS[0]);
@@ -543,6 +674,34 @@ export default function ChatWorkspace() {
 						</span>
 					</div>
 					<div className="flex items-center gap-2">
+						<button
+							type="button"
+							disabled={pushNotifications.isLoading}
+							onClick={() =>
+								void (pushNotifications.enabled
+									? pushNotifications.disable()
+									: pushNotifications.enable())
+							}
+							className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+							title={
+								pushNotifications.enabled
+									? 'Turn off notifications'
+									: 'Enable notifications when you are away'
+							}
+						>
+							{pushNotifications.enabled ? (
+								<Bell className="h-3.5 w-3.5" />
+							) : (
+								<BellOff className="h-3.5 w-3.5" />
+							)}
+							<span className="hidden sm:inline">
+								{pushNotifications.isLoading
+									? 'Updating...'
+									: pushNotifications.enabled
+										? 'Notifications on'
+										: 'Enable notifications'}
+							</span>
+						</button>
 						{!hasProAccess && (
 							<button
 								type="button"
@@ -555,6 +714,14 @@ export default function ChatWorkspace() {
 						<ModeToggle />
 					</div>
 				</header>
+				{pushNotifications.error && (
+					<div
+						role="alert"
+						className="mx-4 mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive sm:mx-6"
+					>
+						{pushNotifications.error}
+					</div>
+				)}
 				{errorMessage && (
 					<div
 						role="alert"
@@ -589,6 +756,8 @@ export default function ChatWorkspace() {
 				<PromptInput
 					inputPrompt={inputPrompt}
 					setInputPrompt={setInputPrompt}
+					attachments={attachments}
+					onAttachmentsChange={setAttachments}
 					handleSendMessage={() => void handleSendMessage()}
 					handleStopGenerating={handleStopGenerating}
 					isGenerating={isGenerating}

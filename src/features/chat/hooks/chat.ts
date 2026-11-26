@@ -4,6 +4,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from '@tanstack/react-query';
+import type { ChatAttachmentInput } from '@/features/chat/models/chat.model';
 import api from '@/utils/api';
 
 export interface ChatConversation {
@@ -40,6 +41,7 @@ export type ChatStreamEvent =
 export interface SendChatMessageInput {
 	conversationId?: string;
 	content: string;
+	attachments?: ChatAttachmentInput[];
 	model: string;
 	signal?: AbortSignal;
 	onEvent: (event: ChatStreamEvent) => void;
@@ -299,6 +301,9 @@ export function useSendChatMessage() {
 							? { conversationId: input.conversationId }
 							: {}),
 						content: input.content,
+						...(input.attachments?.length
+							? { attachments: input.attachments }
+							: {}),
 						model: input.model,
 					},
 					{

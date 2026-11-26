@@ -6,6 +6,7 @@ import {
 	Geist_Mono,
 } from 'next/font/google';
 import QueryProvider from '@/components/providers/queryProvider';
+import { Toaster } from '@/components/ui/sonner';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
 
@@ -54,7 +55,10 @@ export default function RootLayout({
 					enableSystem
 					disableTransitionOnChange
 				>
-					<QueryProvider>{children}</QueryProvider>
+					<QueryProvider>
+						{children}
+						<Toaster richColors />
+					</QueryProvider>
 				</ThemeProvider>
 			</body>
 		</html>

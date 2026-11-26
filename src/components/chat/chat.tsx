@@ -9,11 +9,14 @@ import {
 	Copy,
 	Cpu,
 	Database,
+	FileText,
 	Pencil,
 	Sliders,
 } from 'lucide-react';
+import Image from 'next/image';
 import React, { useState } from 'react';
 import { Streamdown } from 'streamdown';
+import type { ChatAttachmentPreview } from '@/features/chat/models/chat.model';
 import { useAuthStore } from '@/store/store';
 import Lumina from '../icon';
 
@@ -55,6 +58,12 @@ const PROMPT_STARTERS: PromptStarter[] = [
 	},
 ];
 
+const formatFileSize = (size: number) => {
+	if (size < 1024) return `${size} B`;
+	if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+	return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+};
+
 interface StarterIconProps {
 	type: string;
 }
@@ -80,6 +89,7 @@ interface Message {
 	content: string;
 	model?: string;
 	timestamp: string;
+	attachments?: ChatAttachmentPreview[];
 }
 
 interface SelectedModel {
@@ -253,8 +263,49 @@ export default function Chat({
 														</div>
 													</div>
 												) : (
-													<div className="font-sans whitespace-pre-wrap">
-														{msg.content}
+													<>
+														{msg.content && (
+															<div className="font-sans whitespace-pre-wrap">
+																{msg.content}
+															</div>
+														)}
+													</>
+												)}
+												{msg.attachments && msg.attachments.length > 0 && (
+													<div className="mt-2 flex flex-wrap gap-2">
+														{msg.attachments.map((attachment, attachmentIndex) => (
+															<div
+																key={`${attachment.filename}-${attachmentIndex}`}
+																className="flex max-w-full items-center gap-2 rounded-xl border border-white/20 bg-black/10 p-2"
+															>
+																{attachment.type === 'image' &&
+																attachment.dataUrl ? (
+																	<Image
+																		src={attachment.dataUrl}
+																		alt={attachment.filename}
+																		width={56}
+																		height={56}
+																		unoptimized
+																		className="h-14 w-14 shrink-0 rounded-lg object-cover"
+																	/>
+																) : (
+																	<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white/10">
+																		<FileText className="h-5 w-5" />
+																	</div>
+																)}
+																<div className="min-w-0">
+																	<p className="max-w-48 truncate text-xs font-semibold">
+																		{attachment.filename}
+																	</p>
+																	<p className="text-[10px] text-white/75">
+																		{attachment.type === 'pdf'
+																			? 'PDF'
+																			: attachment.mimeType || 'File'}{' '}
+																		· {formatFileSize(attachment.size)}
+																	</p>
+																</div>
+															</div>
+														))}
 													</div>
 												)}
 											</div>

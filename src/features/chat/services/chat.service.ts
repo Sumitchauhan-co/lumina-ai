@@ -10,6 +10,7 @@ import {
 	type EditMessageInput,
 	type RecordAssistantMessageInput,
 	type SendMessageInput,
+	type ChatAttachmentInput,
 	type UpdateConversationInput,
 } from '@/features/chat/models/chat.model';
 import {
@@ -31,6 +32,21 @@ const PRO_MODEL_DEFAULTS: string[] = [
 const DEFAULT_MODEL = ALLOWED_MODELS.freeFast;
 const THIRTY_DAY_MS = 30 * 24 * 60 * 60 * 1000;
 const FREE_MONTHLY_TOKEN_ALLOWANCE = 1_000;
+const MAX_TEXT_ATTACHMENT_LENGTH = 20_000;
+const estimateMessageTokens = (
+	content: string | ChatCompletionContentPart[],
+) => {
+	if (typeof content === 'string') return Buffer.byteLength(content, 'utf8');
+	return content.reduce((sum, part) => {
+		if (part.type === 'text') return sum + Buffer.byteLength(part.text, 'utf8');
+		return sum + 256;
+	}, 0);
+};
+
+export type ChatCompletionContentPart =
+	| { type: 'text'; text: string }
+	| { type: 'image_url'; image_url: { url: string } }
+	| { type: 'file'; file: { filename: string; file_data: string } };
 
 export interface UserQuotaStatus {
 	monthlyTokenAllowance: number;
@@ -41,10 +57,46 @@ export interface UserQuotaStatus {
 export interface PreparedChatCompletion {
 	conversationId: string;
 	model: string;
-	messages: Array<{ role: 'system' | 'user' | 'assistant' | 'tool'; content: string }>;
+	messages: Array<{
+		role: 'system' | 'user' | 'assistant' | 'tool';
+		content: string | ChatCompletionContentPart[];
+	}>;
 	quota: UserQuotaStatus;
 	maxCompletionTokens: number;
 }
+
+const toCompletionContent = (
+	content: string,
+	attachments: ChatAttachmentInput[],
+): ChatCompletionContentPart[] => {
+	const parts: ChatCompletionContentPart[] = [];
+	if (content) parts.push({ type: 'text', text: content });
+
+	for (const attachment of attachments) {
+		if (attachment.type === 'image') {
+			parts.push({
+				type: 'image_url',
+				image_url: { url: attachment.dataUrl },
+			});
+		} else if (attachment.type === 'pdf') {
+			parts.push({
+				type: 'file',
+				file: {
+					filename: attachment.filename,
+					file_data: attachment.dataUrl,
+				},
+			});
+		} else {
+			const text = attachment.text.slice(0, MAX_TEXT_ATTACHMENT_LENGTH);
+			parts.push({
+				type: 'text',
+				text: `\n\n--- Attached file: ${attachment.filename} ---\n${text}\n--- End of ${attachment.filename} ---`,
+			});
+		}
+	}
+
+	return parts;
+};
 
 const freeModels = (): Set<string> => new Set(FREE_MODEL_DEFAULTS);
 
@@ -425,15 +477,31 @@ export const prepareChatCompletion = async (
 			.set({ updatedAt: new Date() })
 			.where(eq(conversationsTable.id, conversationId));
 
+		const messages = buildGuardrailedChatPrompt([...priorMessages, userMessage]);
+		if (input.attachments?.length) {
+			for (let index = messages.length - 1; index >= 0; index -= 1) {
+				if (messages[index].role === 'user') {
+					messages[index] = {
+						...messages[index],
+						content: toCompletionContent(
+							userMessage.content,
+							input.attachments,
+						),
+					};
+					break;
+				}
+			}
+		}
+
 		return {
 			conversationId,
 			model,
-			messages: buildGuardrailedChatPrompt([...priorMessages, userMessage]),
+			messages,
 			quota,
 		};
 	});
 	const promptBudget = prepared.messages.reduce(
-		(sum, message) => sum + Buffer.byteLength(message.content, 'utf8') + 8,
+		(sum, message) => sum + estimateMessageTokens(message.content) + 8,
 		0,
 	);
 	const availableTokens =

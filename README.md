@@ -71,6 +71,37 @@ Generate future schema changes with `pnpm db:generate` and apply the checked-in
 migrations to the intended database with `pnpm db:migrate` before using these
 endpoints. Do not mix test and live database credentials.
 
+## Presence-aware push notifications
+
+Presence is stored per authenticated tab in PostgreSQL. Visible, focused tabs
+send a heartbeat every 20 seconds; records expire after 45 seconds. Chat
+completion pushes are skipped while any tab is active on the matching page and
+conversation. Enable push notifications from the chat header to receive
+completion alerts while away.
+
+Configure a Firebase Web App and enable Firebase Cloud Messaging. Add these
+client-exposed values to the app environment:
+
+- `NEXT_PUBLIC_FIREBASE_API_KEY`
+- `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`
+- `NEXT_PUBLIC_FIREBASE_PROJECT_ID`
+- `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`
+- `NEXT_PUBLIC_FIREBASE_APP_ID`
+- `NEXT_PUBLIC_FIREBASE_VAPID_KEY` (Web Push certificate key pair)
+- `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` and
+  `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID` are optional.
+
+For server-side FCM sends, configure `FIREBASE_ADMIN_PROJECT_ID`,
+`FIREBASE_ADMIN_CLIENT_EMAIL`, and `FIREBASE_ADMIN_PRIVATE_KEY` from a Firebase
+service account with Firebase Cloud Messaging permissions. Store the private
+key as a secret and encode line breaks as `\n`. On Google Cloud, Application
+Default Credentials can be used instead by setting `FIREBASE_ADMIN_PROJECT_ID`
+and `GOOGLE_APPLICATION_CREDENTIALS`. Set `NEXT_PUBLIC_URL` to the canonical
+HTTPS app origin so notification links return to the correct deployment.
+
+Generate and apply the presence/subscription schema migration with
+`pnpm db:generate` and `pnpm db:migrate` before enabling presence or push.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

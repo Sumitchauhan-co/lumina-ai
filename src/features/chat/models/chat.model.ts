@@ -48,17 +48,100 @@ export const editMessageSchema = z.object({
 	}
 });
 
+const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
+const MAX_ENCODED_FILE_LENGTH = 14_000_000;
+const MAX_TEXT_FILE_LENGTH = 20_000;
+const SUPPORTED_TEXT_FILENAME =
+	/\.(txt|md|csv|json|ts|tsx|js|jsx|py|cpp|c|h|sql|html|css)$/i;
+
+const attachmentFilename = z.string().min(1).max(255);
+const attachmentSize = z.number().int().min(0).max(MAX_ATTACHMENT_SIZE);
+const base64DataUrl = (mimeType: string) =>
+	z
+		.string()
+		.max(MAX_ENCODED_FILE_LENGTH)
+		.regex(new RegExp(`^data:${mimeType};base64,[A-Za-z0-9+/]*={0,2}$`));
+
+const binaryAttachment = <
+	T extends 'image' | 'pdf',
+>(type: T, mimeTypePattern: string) =>
+	z
+		.object({
+			type: z.literal(type),
+			filename: attachmentFilename,
+			mimeType: z.string().regex(new RegExp(mimeTypePattern, 'i')),
+			size: attachmentSize,
+			dataUrl: base64DataUrl(mimeTypePattern),
+		})
+		.superRefine((attachment, context) => {
+			const base64 = attachment.dataUrl.slice(
+				attachment.dataUrl.indexOf(',') + 1,
+			);
+			const dataUrlMimeType = attachment.dataUrl.slice(
+				5,
+				attachment.dataUrl.indexOf(';'),
+			);
+			const decodedSize = Buffer.from(base64, 'base64').byteLength;
+			if (dataUrlMimeType.toLowerCase() !== attachment.mimeType.toLowerCase()) {
+				context.addIssue({
+					code: 'custom',
+					message: 'Attachment MIME type does not match its data.',
+					path: ['dataUrl'],
+				});
+			}
+			if (decodedSize > MAX_ATTACHMENT_SIZE || decodedSize !== attachment.size) {
+				context.addIssue({
+					code: 'custom',
+					message: 'Attachment size is invalid or exceeds 10 MB.',
+					path: ['size'],
+				});
+			}
+		});
+
+export const chatAttachmentSchema = z.discriminatedUnion('type', [
+	binaryAttachment('image', 'image/[a-zA-Z0-9.+-]+'),
+	binaryAttachment('pdf', 'application/pdf'),
+	z.object({
+		type: z.literal('text'),
+		filename: attachmentFilename,
+		mimeType: z.string().max(120),
+		size: attachmentSize,
+		text: z.string().max(MAX_TEXT_FILE_LENGTH + 100),
+	}).refine((attachment) => SUPPORTED_TEXT_FILENAME.test(attachment.filename), {
+		message: 'Unsupported text attachment file type.',
+		path: ['filename'],
+	}),
+]);
+
+export type ChatAttachmentInput = z.infer<typeof chatAttachmentSchema>;
+
+export interface ChatAttachmentPreview {
+	type: 'image' | 'pdf' | 'text';
+	filename: string;
+	mimeType: string;
+	size: number;
+	dataUrl?: string;
+}
+
 // 3. Send a chat message / trigger completion
 export const sendMessageSchema = z.object({
 	conversationId: z.string().uuid('Invalid conversation ID').optional(),
-	content: z.string().trim().min(1, 'Prompt cannot be empty').max(32000),
+	content: z.string().trim().max(32000),
 	model: z.string().trim().min(1).max(120).optional(),
-}).superRefine(({ content }, context) => {
+	attachments: z.array(chatAttachmentSchema).optional(),
+}).superRefine(({ content, attachments }, context) => {
 	const wordCount = content.split(/\s+/u).filter(Boolean).length;
 	if (wordCount > 1_000) {
 		context.addIssue({
 			code: 'custom',
 			message: 'A message can contain up to 1,000 words.',
+			path: ['content'],
+		});
+	}
+	if (!content && !attachments?.length) {
+		context.addIssue({
+			code: 'custom',
+			message: 'A prompt or at least one attachment is required.',
 			path: ['content'],
 		});
 	}

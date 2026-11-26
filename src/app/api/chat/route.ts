@@ -2,6 +2,7 @@ import {
 finalizeAssistantCompletion,
 prepareChatCompletion,
 } from '@/features/chat/services/chat.service';
+import { dispatchPresenceAwareNotification } from '@/features/notifications/services/notification.service';
 import { sendMessageSchema } from '@/features/chat/models/chat.model';
 import ApiError, { handleApiError } from '@/utils/apiError';
 import { validateBody } from '@/utils/validate';
@@ -87,6 +88,15 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 					max_tokens: prepared.maxCompletionTokens,
 					stream: true,
 					stream_options: { include_usage: true },
+					...(input.attachments?.some(
+						(attachment) => attachment.type === 'pdf',
+					)
+						? {
+								plugins: [
+									{ id: 'file-parser', pdf: { engine: 'cloudflare-ai' } },
+								],
+							}
+						: {}),
 				},
 				{
 					headers: {
@@ -110,7 +120,19 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 						let providerUsage: Usage | undefined;
 						const decoder = new TextDecoder();
 						const promptText = prepared.messages
-							.map((message) => message.content)
+							.map((message) =>
+								typeof message.content === 'string'
+									? message.content
+									: message.content
+											.map((part) =>
+												part.type === 'text'
+													? part.text
+													: part.type === 'file'
+														? part.file.filename
+														: '[image attachment]',
+											)
+											.join('\n'),
+							)
 							.join('\n');
 
 						try {
@@ -176,6 +198,23 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 								completionTokens,
 								totalTokens,
 							});
+
+							try {
+								await dispatchPresenceAwareNotification({
+									userId: user.id,
+									page: '/',
+									conversationId: prepared.conversationId,
+									title: 'Lumina AI response ready',
+									body: 'Your response is ready. Click to return to the conversation.',
+								});
+							} catch (notificationError) {
+								console.error(
+									'Could not dispatch the chat completion notification:',
+									notificationError instanceof Error
+										? notificationError.message
+										: 'Unknown notification error',
+								);
+							}
 
 							if (!cancelled) {
 								controller.enqueue(

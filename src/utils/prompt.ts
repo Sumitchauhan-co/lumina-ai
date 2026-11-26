@@ -1,6 +1,12 @@
 export interface PromptMessage {
 	role: 'system' | 'user' | 'assistant' | 'tool';
-	content: string;
+	content:
+		| string
+		| Array<
+				| { type: 'text'; text: string }
+				| { type: 'image_url'; image_url: { url: string } }
+				| { type: 'file'; file: { filename: string; file_data: string } }
+		  >;
 }
 
 export const LUMINA_CHAT_GUARDRAILS = [

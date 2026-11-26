@@ -9,7 +9,7 @@ const client = new OpenRouter({
 export const ALLOWED_MODELS = {
 	freeFast: 'openai/gpt-4o-mini',
 	proOmni: 'openai/gpt-4o',
-	proBalanced: 'anthropic/claude-3.5-haiku',
+	proBalanced: 'anthropic/claude-haiku-4.5',
 	proReasoning: 'google/gemini-2.5-flash',
 } as const;
 
