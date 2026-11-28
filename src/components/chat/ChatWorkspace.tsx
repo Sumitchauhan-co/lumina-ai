@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, BellOff, Menu, Zap } from 'lucide-react';
+import { BellOff, Menu, Zap } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
 	useCallback,
@@ -674,34 +674,22 @@ export default function ChatWorkspace() {
 						</span>
 					</div>
 					<div className="flex items-center gap-2">
-						<button
-							type="button"
-							disabled={pushNotifications.isLoading}
-							onClick={() =>
-								void (pushNotifications.enabled
-									? pushNotifications.disable()
-									: pushNotifications.enable())
-							}
-							className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-							title={
-								pushNotifications.enabled
-									? 'Turn off notifications'
-									: 'Enable notifications when you are away'
-							}
-						>
-							{pushNotifications.enabled ? (
-								<Bell className="h-3.5 w-3.5" />
-							) : (
+						{!pushNotifications.enabled && (
+							<button
+								type="button"
+								disabled={pushNotifications.isLoading}
+								onClick={() => void pushNotifications.enable()}
+								className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+								title="Enable notifications when you are away"
+							>
 								<BellOff className="h-3.5 w-3.5" />
-							)}
-							<span className="hidden sm:inline">
-								{pushNotifications.isLoading
-									? 'Updating...'
-									: pushNotifications.enabled
-										? 'Notifications on'
+								<span className="hidden sm:inline">
+									{pushNotifications.isLoading
+										? 'Updating...'
 										: 'Enable notifications'}
-							</span>
-						</button>
+								</span>
+							</button>
+						)}
 						{!hasProAccess && (
 							<button
 								type="button"
@@ -714,14 +702,6 @@ export default function ChatWorkspace() {
 						<ModeToggle />
 					</div>
 				</header>
-				{pushNotifications.error && (
-					<div
-						role="alert"
-						className="mx-4 mt-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2 text-sm text-destructive sm:mx-6"
-					>
-						{pushNotifications.error}
-					</div>
-				)}
 				{errorMessage && (
 					<div
 						role="alert"

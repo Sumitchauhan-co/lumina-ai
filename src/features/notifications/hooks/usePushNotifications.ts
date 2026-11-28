@@ -3,100 +3,112 @@
 import { deleteToken, getToken, onMessage } from 'firebase/messaging';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { firebaseConfig, getBrowserMessaging } from '@/integration/firebase/firebase';
+import {
+	firebaseConfig,
+	getBrowserMessaging,
+} from '@/integration/firebase/firebase';
 import api from '@/utils/api';
 
 const PREFERENCE_KEY = 'lumina-push-enabled';
 
 const errorMessage = (error: unknown) =>
-	error instanceof Error ? error.message : 'Push notifications could not be configured.';
+	error instanceof Error
+		? error.message
+		: 'Push notifications could not be configured.';
 
 export function usePushNotifications() {
 	const [enabled, setEnabled] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
 	const unsubscribeMessageRef = useRef<(() => void) | null>(null);
 
-	const configureNotifications = useCallback(async (requestPermission: boolean) => {
-		setIsLoading(true);
-		setError(null);
-		try {
-			if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-				throw new Error('This browser does not support web push notifications.');
-			}
-			const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
-			if (!vapidKey || !firebaseConfig.apiKey) {
-				throw new Error('Push notifications are not configured for this app.');
-			}
+	const configureNotifications = useCallback(
+		async (requestPermission: boolean) => {
+			setIsLoading(true);
+			try {
+				if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+					throw new Error(
+						'This browser does not support web push notifications.',
+					);
+				}
+				const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+				if (!vapidKey || !firebaseConfig.apiKey) {
+					throw new Error(
+						'Push notifications are not configured for this app.',
+					);
+				}
 
-			let nextPermission = Notification.permission;
-			if (requestPermission && nextPermission === 'default') {
-				nextPermission = await Notification.requestPermission();
-			}
-			if (nextPermission !== 'granted') {
-				throw new Error(
-					nextPermission === 'denied'
-						? 'Notifications are blocked in your browser settings.'
-						: 'Notification permission was not granted.',
+				let nextPermission = Notification.permission;
+				if (requestPermission && nextPermission === 'default') {
+					nextPermission = await Notification.requestPermission();
+				}
+				if (nextPermission !== 'granted') {
+					throw new Error(
+						nextPermission === 'denied'
+							? 'Notifications are blocked in your browser settings.'
+							: 'Notification permission was not granted.',
+					);
+				}
+
+				const messaging = await getBrowserMessaging();
+				if (!messaging) {
+					throw new Error(
+						'Firebase messaging is not supported in this browser.',
+					);
+				}
+
+				const serviceWorkerUrl = new URL(
+					'/firebase-messaging-sw.js',
+					window.location.origin,
 				);
-			}
-
-			const messaging = await getBrowserMessaging();
-			if (!messaging) {
-				throw new Error('Firebase messaging is not supported in this browser.');
-			}
-
-			const serviceWorkerUrl = new URL(
-				'/firebase-messaging-sw.js',
-				window.location.origin,
-			);
-			serviceWorkerUrl.searchParams.set(
-				'config',
-				JSON.stringify(firebaseConfig),
-			);
-			await navigator.serviceWorker.register(serviceWorkerUrl.toString());
-			const registration = await navigator.serviceWorker.ready;
-			const token = await getToken(messaging, {
-				vapidKey,
-				serviceWorkerRegistration: registration,
-			});
-			if (!token) throw new Error('Firebase did not issue a push token.');
-
-			await api.post('/api/notifications/subscription', { token });
-			unsubscribeMessageRef.current?.();
-			unsubscribeMessageRef.current = onMessage(messaging, (payload) => {
-				const title = payload.data?.title || 'Lumina AI';
-				const body = payload.data?.body || 'You have an update.';
-				const link = payload.data?.link;
-				toast.info(title, {
-					description: body,
-					...(link
-						? {
-								action: {
-									label: 'Open',
-									onClick: () => {
-										const target = new URL(link, window.location.origin);
-										if (target.origin === window.location.origin) {
-											window.location.assign(target.href);
-										}
-									},
-								},
-							}
-						: {}),
+				serviceWorkerUrl.searchParams.set(
+					'config',
+					JSON.stringify(firebaseConfig),
+				);
+				await navigator.serviceWorker.register(serviceWorkerUrl.toString());
+				const registration = await navigator.serviceWorker.ready;
+				const token = await getToken(messaging, {
+					vapidKey,
+					serviceWorkerRegistration: registration,
 				});
-			});
-			window.localStorage.setItem(PREFERENCE_KEY, 'true');
-			setEnabled(true);
-		} catch (caughtError) {
-			if (requestPermission) {
-				window.localStorage.removeItem(PREFERENCE_KEY);
+				if (!token) throw new Error('Firebase did not issue a push token.');
+
+				await api.post('/api/notifications/subscription', { token });
+				unsubscribeMessageRef.current?.();
+				unsubscribeMessageRef.current = onMessage(messaging, (payload) => {
+					const title = payload.data?.title || 'Lumina AI';
+					const body = payload.data?.body || 'You have an update.';
+					const link = payload.data?.link;
+					toast.info(title, {
+						description: body,
+						...(link
+							? {
+									action: {
+										label: 'Open',
+										onClick: () => {
+											const target = new URL(link, window.location.origin);
+											if (target.origin === window.location.origin) {
+												window.location.assign(target.href);
+											}
+										},
+									},
+								}
+							: {}),
+					});
+				});
+				window.localStorage.setItem(PREFERENCE_KEY, 'true');
+				setEnabled(true);
+			} catch (caughtError) {
+				if (requestPermission) {
+					window.localStorage.removeItem(PREFERENCE_KEY);
+				}
+				setEnabled(false);
+				toast.error(errorMessage(caughtError), { position: 'top-right' });
+			} finally {
+				setIsLoading(false);
 			}
-			setEnabled(false);
-			setError(errorMessage(caughtError));
-		} finally {
-			setIsLoading(false);
-		}
-	}, []);
+		},
+		[],
+	);
 
 	useEffect(() => {
 		if (!('Notification' in window)) return;
@@ -126,18 +138,20 @@ export function usePushNotifications() {
 
 	const disable = useCallback(async () => {
 		setIsLoading(true);
-		setError(null);
 		try {
 			const messaging = await getBrowserMessaging();
 			if (!messaging) throw new Error('Firebase messaging is unavailable.');
 			const registration = await navigator.serviceWorker.getRegistration('/');
-			if (!registration) throw new Error('The notification worker is not registered.');
+			if (!registration)
+				throw new Error('The notification worker is not registered.');
 			const token = await getToken(messaging, {
 				vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
 				serviceWorkerRegistration: registration,
 			});
 			if (token) {
-				await api.delete('/api/notifications/subscription', { data: { token } });
+				await api.delete('/api/notifications/subscription', {
+					data: { token },
+				});
 			}
 			await deleteToken(messaging);
 			unsubscribeMessageRef.current?.();
@@ -145,11 +159,11 @@ export function usePushNotifications() {
 			window.localStorage.removeItem(PREFERENCE_KEY);
 			setEnabled(false);
 		} catch (caughtError) {
-			setError(errorMessage(caughtError));
+			toast.error(errorMessage(caughtError), { position: 'top-right' });
 		} finally {
 			setIsLoading(false);
 		}
 	}, []);
 
-	return { enabled, isLoading, error, enable, disable };
+	return { enabled, isLoading, enable, disable };
 }

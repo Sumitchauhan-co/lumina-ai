@@ -1,4 +1,9 @@
-import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
+import {
+	applicationDefault,
+	cert,
+	getApps,
+	initializeApp,
+} from 'firebase-admin/app';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { and, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
 import { getDb } from '@/db';
@@ -19,7 +24,9 @@ export interface PresenceAwareNotification {
 }
 
 const getMessagingClient = (): Messaging | null => {
-	const existingApp = getApps().find((app) => app.name === 'lumina-notifications');
+	const existingApp = getApps().find(
+		(app) => app.name === 'lumina-notifications',
+	);
 	if (existingApp) return getMessaging(existingApp);
 
 	const projectId =
@@ -215,8 +222,8 @@ export const dispatchPresenceAwareNotification = async (
 	const target = new URL(
 		notification.page,
 		process.env.NEXT_PUBLIC_URL ??
-			(process.env.VERCEL_URL
-				? `https://${process.env.VERCEL_URL}`
+			(process.env.NEXT_PUBLIC_URL
+				? `https://${process.env.NEXT_PUBLIC_URL}`
 				: 'http://localhost:3000'),
 	);
 	if (notification.conversationId) {
