@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Mail, Lock, User, ArrowRight, Loader2 } from 'lucide-react';
+import { Mail, Lock, User, ArrowRight, Info, Loader2 } from 'lucide-react';
 import Lumina from '@/components/icon';
 import { useRouter } from 'next/navigation';
 import api from '@/utils/api';
@@ -186,9 +186,29 @@ export default function SignUp() {
 					</div>
 
 					<div>
-						<label className="block text-xs font-medium text-foreground/80 mb-1.5">
-							Password
-						</label>
+						<div className="mb-1.5 flex items-center gap-1.5">
+							<label className="block text-xs font-medium text-foreground/80">
+								Password
+							</label>
+							<span className="group relative inline-flex">
+								<button
+									type="button"
+									aria-label="Password requirements"
+									aria-describedby="signup-password-requirements"
+									className="inline-flex cursor-help text-yellow-400"
+								>
+									<Info className="h-3.5 w-3.5" />
+								</button>
+								<span
+									id="signup-password-requirements"
+									role="tooltip"
+									className="invisible absolute left-0 top-full z-20 mt-2 w-64 rounded-lg border border-border bg-popover p-3 text-left text-xs font-normal normal-case tracking-normal text-popover-foreground opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+								>
+									Password must be at least 8 characters and contain at least
+									one uppercase letter and one number.
+								</span>
+							</span>
+						</div>
 						<div className="relative">
 							<Lock className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
 							<input
