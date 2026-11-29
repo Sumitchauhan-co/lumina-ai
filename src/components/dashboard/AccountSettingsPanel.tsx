@@ -18,6 +18,7 @@ import {
 	useDeleteAccount,
 	useUpdateProfile,
 } from '@/features/dashboard/hooks/dashboard';
+import { toast } from 'sonner';
 
 export function AccountSettingsPanel() {
 	const user = useAuthStore((s) => s.user);
@@ -28,11 +29,9 @@ export function AccountSettingsPanel() {
 	const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 	const [confirmText, setConfirmText] = useState('');
 
-	const { updateProfile, isSaving, message, error, clearFeedback } =
-		useUpdateProfile();
+	const { updateProfile, isSaving } = useUpdateProfile();
 
-	const { deleteAccount, isDeleting, deleteError, clearDeleteError } =
-		useDeleteAccount('/sign-in');
+	const { deleteAccount, isDeleting } = useDeleteAccount('/sign-in');
 
 	useEffect(() => {
 		if (user) {
@@ -47,10 +46,12 @@ export function AccountSettingsPanel() {
 
 	const handleSaveProfile = async (e: React.FormEvent) => {
 		e.preventDefault();
-		await updateProfile({
+		const result = await updateProfile({
 			firstName,
 			lastName: lastName || null,
 		});
+		if (result.ok) toast.success(result.message);
+		else toast.error(result.error);
 	};
 
 	const canConfirmDelete = confirmText.trim() === 'DELETE';
@@ -58,7 +59,8 @@ export function AccountSettingsPanel() {
 	const handleDeleteAccount = async (e: React.FormEvent) => {
 		e.preventDefault();
 		if (!canConfirmDelete || isDeleting) return;
-		await deleteAccount();
+		const result = await deleteAccount();
+		if (!result.ok) toast.error(result.error);
 	};
 
 	return (
@@ -83,26 +85,6 @@ export function AccountSettingsPanel() {
 					</CardHeader>
 
 					<CardContent className="space-y-4 px-4 py-5 sm:space-y-5 sm:px-6 sm:py-6">
-						{message && (
-							<div
-								role="status"
-								className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-400 sm:text-sm"
-							>
-								<span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-								<span>{message}</span>
-							</div>
-						)}
-
-						{error && (
-							<div
-								role="alert"
-								className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive sm:text-sm"
-							>
-								<span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
-								<span>{error}</span>
-							</div>
-						)}
-
 						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
 							<div className="space-y-1.5">
 								<Label
@@ -115,7 +97,6 @@ export function AccountSettingsPanel() {
 									id="firstName"
 									value={firstName}
 									onChange={(e) => {
-										clearFeedback();
 										setFirstName(e.target.value);
 									}}
 									placeholder="Enter first name"
@@ -135,7 +116,6 @@ export function AccountSettingsPanel() {
 									id="lastName"
 									value={lastName}
 									onChange={(e) => {
-										clearFeedback();
 										setLastName(e.target.value);
 									}}
 									placeholder="Enter last name"
@@ -200,16 +180,6 @@ export function AccountSettingsPanel() {
 				{isConfirmingDelete ? (
 					<form onSubmit={handleDeleteAccount}>
 						<CardContent className="space-y-4 px-4 py-5 sm:px-6">
-							{deleteError && (
-								<div
-									role="alert"
-									className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive sm:text-sm"
-								>
-									<span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
-									<span>{deleteError}</span>
-								</div>
-							)}
-
 							<div className="space-y-1.5">
 								<Label
 									htmlFor="confirmDelete"
@@ -221,10 +191,7 @@ export function AccountSettingsPanel() {
 								<Input
 									id="confirmDelete"
 									value={confirmText}
-									onChange={(e) => {
-										clearDeleteError();
-										setConfirmText(e.target.value);
-									}}
+									onChange={(e) => setConfirmText(e.target.value)}
 									placeholder="DELETE"
 									autoComplete="off"
 									disabled={isDeleting}
@@ -241,7 +208,6 @@ export function AccountSettingsPanel() {
 								onClick={() => {
 									setIsConfirmingDelete(false);
 									setConfirmText('');
-									clearDeleteError();
 								}}
 								className="h-10 w-full cursor-pointer sm:h-9 sm:w-auto"
 							>

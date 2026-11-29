@@ -6,13 +6,13 @@ import {
 	ArrowRight,
 	ArrowLeft,
 	Loader2,
-	CheckCircle2,
 	Eye,
 	EyeOff,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Lumina from '@/components/icon';
+import { toast } from 'sonner';
 
 interface ResetPasswordProps {
 	token?: string;
@@ -24,33 +24,40 @@ export default function ResetPassword({ onSubmit }: ResetPasswordProps) {
 	const [password, setPassword] = useState('');
 	const [confirmPassword, setConfirmPassword] = useState('');
 	const [showPassword, setShowPassword] = useState(false);
-	const [error, setError] = useState('');
 	const [loading, setLoading] = useState(false);
 	const [success, setSuccess] = useState(false);
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
-		setError('');
 
 		if (password.length < 8) {
-			setError('Password must be at least 8 characters long.');
+			toast.error('Password must be at least 8 characters long.');
 			return;
 		}
 
 		if (password !== confirmPassword) {
-			setError('Passwords do not match.');
+			toast.error('Passwords do not match.');
 			return;
 		}
 
 		setLoading(true);
 
-		if (onSubmit) {
-			await onSubmit(password);
+		try {
+			if (onSubmit) {
+				await onSubmit(password);
+			}
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : 'Unable to reset password.',
+			);
+			setLoading(false);
+			return;
 		}
 
 		setTimeout(() => {
 			setLoading(false);
 			setSuccess(true);
+			toast.success('Password updated successfully.');
 		}, 1200);
 	};
 
@@ -68,24 +75,15 @@ export default function ResetPassword({ onSubmit }: ResetPasswordProps) {
 						className="mb-3"
 					/>
 					<h1 className="text-2xl font-bold tracking-tight text-foreground dark:text-white">
-						{success ? 'Password updated' : 'Set new password'}
+						Set new password
 					</h1>
 					<p className="text-xs text-muted-foreground mt-1 max-w-xs">
-						{success
-							? 'Your password has been reset. You can now sign in with your new credentials.'
-							: 'Your new password must be different from previously used passwords'}
+						Your new password must be different from previously used passwords
 					</p>
 				</div>
 
 				{success ? (
 					<div className="space-y-6">
-						<div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-muted/70 border border-border text-center space-y-2">
-							<CheckCircle2 className="h-8 w-8 text-foreground dark:text-white" />
-							<p className="text-xs text-foreground/80">
-								Security credentials updated successfully.
-							</p>
-						</div>
-
 						<button
 							type="button"
 							onClick={() => router.push('/sign-in')}
@@ -147,10 +145,6 @@ export default function ResetPassword({ onSubmit }: ResetPasswordProps) {
 								/>
 							</div>
 						</div>
-
-						{error && (
-							<p className="text-xs text-rose-400 font-medium pt-1">{error}</p>
-						)}
 
 						<button
 							type="submit"

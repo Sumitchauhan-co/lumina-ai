@@ -57,7 +57,10 @@ export default function RootLayout({
 				>
 					<QueryProvider>
 						{children}
-						<Toaster richColors />
+						<Toaster
+							richColors
+							position="top-right"
+						/>
 					</QueryProvider>
 				</ThemeProvider>
 			</body>

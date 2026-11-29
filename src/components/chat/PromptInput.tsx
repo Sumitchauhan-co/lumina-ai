@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import {
 	Popover,
 	PopoverContent,
@@ -123,7 +124,6 @@ export default function Prompt({
 }: PromptProps) {
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-	const [fileError, setFileError] = useState<string | null>(null);
 	const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
 
 	const canSend =
@@ -171,7 +171,7 @@ export default function Prompt({
 		if (acceptedFiles.length) {
 			onAttachmentsChange([...attachments, ...acceptedFiles]);
 		}
-		setFileError(errors.length ? errors.join(' ') : null);
+		if (errors.length) toast.error(errors.join(' '));
 		event.target.value = '';
 	};
 
@@ -382,14 +382,6 @@ export default function Prompt({
 					</div>
 				</form>
 
-				{fileError && (
-					<p
-						role="alert"
-						className="mt-2 text-xs text-destructive"
-					>
-						{fileError}
-					</p>
-				)}
 				<div className="mt-2 flex justify-center gap-4 text-[10px]">
 					<p className="text-muted-foreground">
 						Lumina is AI and can make mistakes. Check important info.

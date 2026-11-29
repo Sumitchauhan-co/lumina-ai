@@ -1,21 +1,39 @@
 'use client';
 
 import { Menu } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import React, { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/store';
+import { ModeToggle } from '../mode-toggle';
 import { AccountSettingsPanel } from './AccountSettingsPanel';
 import { BillingPage } from './BillingPage';
 import { type DashboardTab, DashboardSidebar } from './DashboardSidebar';
-import { ModeToggle } from '../mode-toggle';
 
 const TAB_TITLES: Record<DashboardTab, string> = {
 	overview: 'Dashboard Overview',
 	chat: 'AI Chat',
 	billing: 'Billing',
-	settings: 'Account Settings',
+	account_setting: 'Account Settings',
 };
+
+const VALID_TABS: DashboardTab[] = [
+	'overview',
+	'chat',
+	'billing',
+	'account_setting',
+];
+
+function parseTabParam(
+	value: string | null,
+	fallback: DashboardTab,
+): DashboardTab {
+	if (!value) return fallback;
+	if (value === 'settings') return 'account_setting';
+	return (VALID_TABS as string[]).includes(value)
+		? (value as DashboardTab)
+		: fallback;
+}
 
 interface DashboardShellProps {
 	title?: string;
@@ -31,7 +49,10 @@ export function DashboardShell({
 	children,
 }: DashboardShellProps) {
 	const router = useRouter();
-	const [activeTab, setActiveTab] = useState<DashboardTab>(initialTab);
+	const searchParams = useSearchParams();
+	const urlTab = parseTabParam(searchParams.get('tab'), initialTab);
+
+	const [activeTab, setActiveTab] = useState<DashboardTab>(urlTab);
 	const [mobileOpen, setMobileOpen] = useState(false);
 
 	const user = useAuthStore((s) => s.user);
@@ -39,24 +60,42 @@ export function DashboardShell({
 	const fetchUser = useAuthStore((s) => s.fetchUser);
 
 	useEffect(() => {
+		setActiveTab(urlTab);
+	}, [urlTab]);
+
+	useEffect(() => {
 		if (isHydrated && !user) {
 			void fetchUser();
 		}
 	}, [isHydrated, user, fetchUser]);
 
-	const handleSelectTab = (tab: DashboardTab) => {
-		if (tab === 'chat' && !chatComponent) {
-			router.push('/');
-			return;
-		}
-		setActiveTab(tab);
-	};
+	const handleSelectTab = useCallback(
+		(tab: DashboardTab) => {
+			if (tab === 'chat' && !chatComponent) {
+				router.push('/');
+				return;
+			}
+			setActiveTab(tab);
+
+			const params = new URLSearchParams(searchParams.toString());
+			if (tab === 'overview') {
+				params.delete('tab');
+			} else {
+				params.set('tab', tab);
+			}
+			const query = params.toString();
+			router.replace(query ? `/dashboard?${query}` : '/dashboard', {
+				scroll: false,
+			});
+		},
+		[chatComponent, router, searchParams],
+	);
 
 	const renderRightPanel = () => {
 		switch (activeTab) {
 			case 'billing':
 				return <BillingPage />;
-			case 'settings':
+			case 'account_setting':
 				return <AccountSettingsPanel />;
 			case 'chat':
 				return chatComponent ?? children;

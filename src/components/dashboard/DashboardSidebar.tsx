@@ -7,14 +7,29 @@ import {
 	Settings,
 	X,
 } from 'lucide-react';
-import React from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import Lumina from '../icon';
-import { UserProfileDropdown } from './UserProfile';
+import { UserProfileDropdown } from './UserProfileDropdown';
 
-export type DashboardTab = 'overview' | 'chat' | 'billing' | 'settings';
+export type DashboardTab = 'overview' | 'chat' | 'billing' | 'account_setting';
+
+const VALID_TABS: DashboardTab[] = [
+	'overview',
+	'chat',
+	'billing',
+	'account_setting',
+];
+
+function parseDashboardTab(value: string | null): DashboardTab {
+	if (!value) return 'overview';
+	return (VALID_TABS as string[]).includes(value)
+		? (value as DashboardTab)
+		: 'overview';
+}
 
 interface NavItem {
 	id: DashboardTab;
@@ -46,7 +61,7 @@ const SETTINGS_NAV: NavItem[] = [
 		description: 'Plan, tokens & invoices',
 	},
 	{
-		id: 'settings',
+		id: 'account_setting',
 		label: 'Account Settings',
 		icon: Settings,
 		description: 'Profile & session security',
@@ -54,26 +69,59 @@ const SETTINGS_NAV: NavItem[] = [
 ];
 
 interface DashboardSidebarProps {
-	activeTab: DashboardTab;
-	onSelectTab: (tab: DashboardTab) => void;
+	activeTab?: DashboardTab;
+	onSelectTab?: (tab: DashboardTab) => void;
 	mobileOpen?: boolean;
 	onCloseMobile?: () => void;
 }
 
 export function DashboardSidebar({
-	activeTab,
+	activeTab: controlledTab,
 	onSelectTab,
 	mobileOpen = false,
 	onCloseMobile,
 }: DashboardSidebarProps) {
-	const handleTabClick = (tab: DashboardTab) => {
-		onSelectTab(tab);
-		onCloseMobile?.();
-	};
+	const router = useRouter();
+	const searchParams = useSearchParams();
+	const urlTab = parseDashboardTab(searchParams.get('tab'));
+
+	const [internalTab, setInternalTab] = useState<DashboardTab>(
+		controlledTab ?? urlTab,
+	);
+
+	useEffect(() => {
+		setInternalTab(urlTab);
+		if (onSelectTab) {
+			onSelectTab(urlTab);
+		}
+	}, [urlTab, onSelectTab]);
+
+	const currentTab = controlledTab ?? internalTab;
+
+	const handleTabClick = useCallback(
+		(tab: DashboardTab) => {
+			setInternalTab(tab);
+			onSelectTab?.(tab);
+			onCloseMobile?.();
+
+			const params = new URLSearchParams(searchParams.toString());
+			if (tab === 'overview') {
+				params.delete('tab');
+			} else {
+				params.set('tab', tab);
+			}
+			const query = params.toString();
+			router.replace(query ? `/dashboard?${query}` : '/dashboard', {
+				scroll: false,
+			});
+		},
+		[onSelectTab, onCloseMobile, searchParams, router],
+	);
 
 	const renderNavButton = (item: NavItem) => {
 		const Icon = item.icon;
-		const isActive = activeTab === item.id;
+		const isActive = currentTab === item.id;
+		const isChatItem = item.id === 'chat';
 
 		return (
 			<button
@@ -81,10 +129,14 @@ export function DashboardSidebar({
 				type="button"
 				onClick={() => handleTabClick(item.id)}
 				className={cn(
-					'group flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
-					isActive
-						? 'bg-primary text-primary-foreground'
-						: 'text-muted-foreground hover:bg-muted hover:text-foreground',
+					'group flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium transition-all duration-150',
+					isChatItem
+						? isActive
+							? 'bg-linear-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/20 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98]'
+							: 'text-muted-foreground hover:bg-linear-to-r hover:from-indigo-600 hover:to-violet-600 hover:text-white hover:shadow-md hover:shadow-indigo-600/20 active:scale-[0.98]'
+						: isActive
+							? 'bg-primary text-primary-foreground'
+							: 'text-muted-foreground hover:bg-muted hover:text-foreground',
 				)}
 			>
 				<Icon className="h-4 w-4 shrink-0" />

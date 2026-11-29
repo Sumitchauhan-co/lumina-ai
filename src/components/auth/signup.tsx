@@ -11,6 +11,7 @@ import {
 	useAuthStore,
 } from '@/store/store';
 import axios from 'axios';
+import { toast } from 'sonner';
 
 type AuthUser = UserProfile & SubscriptionDetails;
 
@@ -20,7 +21,6 @@ export default function SignUp() {
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
 	const [loading, setLoading] = useState(false);
-	const [errorMessage, setErrorMessage] = useState('');
 	const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
 	const setSubscriptionDetails = useAuthStore(
 		(state) => state.setSubscriptionDetails,
@@ -29,7 +29,6 @@ export default function SignUp() {
 	const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 		setLoading(true);
-		setErrorMessage('');
 
 		const [firstName, ...lastNameParts] = name.trim().split(/\s+/);
 
@@ -53,7 +52,7 @@ export default function SignUp() {
 			});
 			router.replace('/');
 		} catch (error) {
-			setErrorMessage(
+			toast.error(
 				axios.isAxiosError<{ message?: string }>(error)
 					? (error.response?.data?.message ??
 							'Unable to create your account. Please try again.')
@@ -143,14 +142,6 @@ export default function SignUp() {
 					onSubmit={handleSubmit}
 					className="space-y-4"
 				>
-					{errorMessage && (
-						<p
-							role="alert"
-							className="text-sm text-rose-400"
-						>
-							{errorMessage}
-						</p>
-					)}
 					<div>
 						<label className="block text-xs font-medium text-foreground/80 mb-1.5">
 							Full Name

@@ -3,18 +3,18 @@
 import axios from 'axios';
 import { RefreshCw } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
 	Card,
 	CardContent,
 	CardDescription,
-	CardFooter,
 	CardHeader,
 	CardTitle,
 } from '@/components/ui/card';
+import { useDashboardBilling } from '@/features/dashboard/hooks/useDashboardBilling';
 import { useAuthStore } from '@/store/store';
 import api from '@/utils/api';
-import { useDashboardBilling } from '@/features/dashboard/hooks/useDashboardBilling';
 import { PlanComparisonCards } from './Card';
 import { SubscriptionDetails } from './SubscriptionDetails';
 import {
@@ -136,12 +136,17 @@ export function BillingPage({ className }: BillingPageClientProps) {
 	const [isStartingCheckout, setIsStartingCheckout] = useState(false);
 	const [isCancelling, setIsCancelling] = useState(false);
 	const [cancelAtCycleEnd, setCancelAtCycleEnd] = useState(true);
-	const [errorMessage, setErrorMessage] = useState<string | null>(null);
-	const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+	const showToast = useCallback(
+		(message: string, variant: 'success' | 'error' = 'success') => {
+			if (variant === 'error') toast.error(message);
+			else toast.success(message);
+		},
+		[],
+	);
 
 	const loadBillingStatus =
 		useCallback(async (): Promise<NormalizedBillingState | null> => {
-			setErrorMessage(null);
 			try {
 				const response = await refreshBilling();
 				if (!response) throw new Error('Failed to load billing details.');
@@ -150,18 +155,19 @@ export function BillingPage({ className }: BillingPageClientProps) {
 
 				return normalized;
 			} catch (err) {
-				setErrorMessage(
-					extractApiErrorMessage(err, 'Failed to load billing details.'),
+				const message = extractApiErrorMessage(
+					err,
+					'Failed to load billing details.',
 				);
+				showToast(message, 'error');
 				return null;
 			} finally {
 				setIsLoading(false);
 			}
-		}, [refreshBilling]);
+		}, [refreshBilling, showToast]);
 
 	const handleRefreshBilling = async () => {
 		setIsRefreshing(true);
-		setStatusMessage(null);
 		try {
 			await fetchUser();
 		} catch {
@@ -169,11 +175,11 @@ export function BillingPage({ className }: BillingPageClientProps) {
 		}
 		const latest = await loadBillingStatus();
 		if (latest) {
-			setStatusMessage(
+			const msg =
 				latest.planType === 'pro' && latest.passStatus === 'active'
 					? 'Payment confirmed. Pro is active, and your token allowance and payment history are up to date.'
-					: 'Billing status and payment history are up to date. If you just paid, allow a moment for Razorpay to confirm it and refresh again.',
-			);
+					: 'Billing status and payment history are up to date. If you just paid, allow a moment for Razorpay to confirm it and refresh again.';
+			showToast(msg, 'success');
 		}
 		setIsRefreshing(false);
 	};
@@ -188,9 +194,6 @@ export function BillingPage({ className }: BillingPageClientProps) {
 
 	const handleUpgradePro = async () => {
 		console.info('[billing] Starting Pro checkout');
-		setErrorMessage(null);
-		setStatusMessage(null);
-
 		setIsStartingCheckout(true);
 		try {
 			await ensureRazorpayCheckout();
@@ -242,10 +245,17 @@ export function BillingPage({ className }: BillingPageClientProps) {
 						signaturePresent: Boolean(paymentResp.razorpay_signature),
 					});
 					try {
-						const verifyResponse = await api.post('/api/billing/verify', paymentResp);
-						console.info('[billing] Payment verification response', verifyResponse.data);
-						setStatusMessage(
+						const verifyResponse = await api.post(
+							'/api/billing/verify',
+							paymentResp,
+						);
+						console.info(
+							'[billing] Payment verification response',
+							verifyResponse.data,
+						);
+						showToast(
 							'Payment verified! Updating your subscription and monthly token allowance.',
+							'success',
 						);
 						await fetchUser();
 						const refreshedBilling = await loadBillingStatus();
@@ -253,15 +263,17 @@ export function BillingPage({ className }: BillingPageClientProps) {
 							planType: refreshedBilling?.planType,
 							passStatus: refreshedBilling?.passStatus,
 							subscriptionStatus: refreshedBilling?.subscription?.status,
-							monthlyTokenAllowance: refreshedBilling?.quota.monthlyTokenAllowance,
+							monthlyTokenAllowance:
+								refreshedBilling?.quota.monthlyTokenAllowance,
 						});
 					} catch (verifyErr) {
 						console.error('[billing] Payment verification failed', verifyErr);
-						setErrorMessage(
+						showToast(
 							extractApiErrorMessage(
 								verifyErr,
 								'Payment succeeded in Razorpay, but verification failed. Please refresh shortly.',
 							),
+							'error',
 						);
 					}
 				},
@@ -279,17 +291,19 @@ export function BillingPage({ className }: BillingPageClientProps) {
 					description: resp.error?.description,
 					reason: resp.error?.reason,
 				});
-				setErrorMessage(
+				showToast(
 					resp.error?.description ??
 						'Payment failed or was declined by Razorpay.',
+					'error',
 				);
 			});
 
 			rzp.open();
 		} catch (err) {
 			console.error('[billing] Unable to start Pro checkout', err);
-			setErrorMessage(
+			showToast(
 				extractApiErrorMessage(err, 'Unable to initiate Pro checkout.'),
+				'error',
 			);
 		} finally {
 			setIsStartingCheckout(false);
@@ -298,8 +312,6 @@ export function BillingPage({ className }: BillingPageClientProps) {
 
 	const handleCancelSubscription = async () => {
 		if (!billing?.subscription) return;
-		setErrorMessage(null);
-		setStatusMessage(null);
 		setIsCancelling(true);
 
 		try {
@@ -307,16 +319,18 @@ export function BillingPage({ className }: BillingPageClientProps) {
 				subscriptionId: billing.subscription.id,
 				cancelAtCycleEnd,
 			});
-			setStatusMessage(
+			showToast(
 				cancelAtCycleEnd
 					? 'Subscription will cancel at the end of the current billing cycle.'
 					: 'Subscription cancelled immediately.',
+				'success',
 			);
 			await fetchUser();
 			await loadBillingStatus();
 		} catch (err) {
-			setErrorMessage(
+			showToast(
 				extractApiErrorMessage(err, 'Failed to cancel subscription.'),
+				'error',
 			);
 		} finally {
 			setIsCancelling(false);
@@ -338,28 +352,16 @@ export function BillingPage({ className }: BillingPageClientProps) {
 	if (!billing) {
 		return (
 			<div className={className ?? 'mx-auto max-w-5xl'}>
-				<Card className="border-destructive/40 bg-destructive/5">
-					<CardHeader>
-						<CardTitle className="text-base text-destructive">
-							Billing Unavailable
-						</CardTitle>
-						<CardDescription>
-							{errorMessage ?? 'Unable to load billing details right now.'}
-						</CardDescription>
-					</CardHeader>
-					<CardFooter>
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => {
-								setIsLoading(true);
-								void loadBillingStatus();
-							}}
-						>
-							Retry
-						</Button>
-					</CardFooter>
-				</Card>
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={() => {
+						setIsLoading(true);
+						void loadBillingStatus();
+					}}
+				>
+					Retry loading billing details
+				</Button>
 			</div>
 		);
 	}
@@ -417,18 +419,6 @@ export function BillingPage({ className }: BillingPageClientProps) {
 					{isRefreshing ? 'Refreshing…' : 'Refresh billing'}
 				</Button>
 			</div>
-
-			{statusMessage && (
-				<div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-400">
-					{statusMessage}
-				</div>
-			)}
-
-			{errorMessage && (
-				<div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-					{errorMessage}
-				</div>
-			)}
 
 			{/* 30-Day Monthly Token Allowance Card */}
 			<Card>
@@ -490,6 +480,7 @@ export function BillingPage({ className }: BillingPageClientProps) {
 				isCancelling={isCancelling}
 				onCancelSubscription={() => void handleCancelSubscription()}
 			/>
+
 		</div>
 	);
 }

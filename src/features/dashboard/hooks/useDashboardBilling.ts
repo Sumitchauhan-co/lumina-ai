@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import type { BillingStatusResponse } from '@/components/dashboard/types';
 import { useAuthStore } from '@/store/store';
 import api from '@/utils/api';
@@ -9,10 +10,8 @@ export function useDashboardBilling({ autoLoad = true }: { autoLoad?: boolean } 
 	const setSubscriptionDetails = useAuthStore((state) => state.setSubscriptionDetails);
 	const [billingStatus, setBillingStatus] = useState<BillingStatusResponse | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
 
 	const refreshBilling = useCallback(async () => {
-		setError(null);
 		try {
 			const response = await api.get<BillingStatusResponse>('/api/billing/status');
 			const status = response.data.data ?? response.data;
@@ -32,12 +31,12 @@ export function useDashboardBilling({ autoLoad = true }: { autoLoad?: boolean } 
 				requestError instanceof Error
 					? requestError.message
 					: 'Failed to load billing details.';
-			setError(message);
+			if (autoLoad) toast.error(message);
 			return null;
 		} finally {
 			setIsLoading(false);
 		}
-	}, [setSubscriptionDetails]);
+	}, [autoLoad, setSubscriptionDetails]);
 
 	useEffect(() => {
 		if (!autoLoad) return;
@@ -49,5 +48,5 @@ export function useDashboardBilling({ autoLoad = true }: { autoLoad?: boolean } 
 		return () => window.clearTimeout(timeoutId);
 	}, [autoLoad, refreshBilling]);
 
-	return { billingStatus, isLoading, error, refreshBilling };
+	return { billingStatus, isLoading, refreshBilling };
 }

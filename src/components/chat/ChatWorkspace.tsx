@@ -11,6 +11,7 @@ import {
 	type MouseEvent,
 	type SyntheticEvent,
 } from 'react';
+import { toast } from 'sonner';
 import Chat from '@/components/chat/chat';
 import Sidebar from '@/components/chat/ChatSidebar';
 import PromptInput, { type LLMModel } from '@/components/chat/PromptInput';
@@ -231,8 +232,6 @@ export default function ChatWorkspace() {
 	const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
 	const [editingContent, setEditingContent] = useState('');
 	const [isGenerating, setIsGenerating] = useState(false);
-	const [errorMessage, setErrorMessage] = useState<string | null>(null);
-	const [quotaReached, setQuotaReached] = useState(false);
 	const [editingChatId, setEditingChatId] = useState<string | null>(null);
 	const [editTitle, setEditTitle] = useState('');
 	const sendChatMessage = useSendChatMessage();
@@ -285,8 +284,6 @@ export default function ChatWorkspace() {
 		setEditingContent('');
 		activeRequest.current = null;
 		setIsGenerating(false);
-		setErrorMessage(null);
-		setQuotaReached(false);
 		setCurrentChatId(conversationId);
 		setMobileMenuOpen(false);
 		try {
@@ -337,7 +334,7 @@ export default function ChatWorkspace() {
 				})),
 			);
 		} catch {
-			setErrorMessage('Could not load this conversation. Please try again.');
+			toast.error('Could not load this conversation. Please try again.');
 		}
 	}, []);
 
@@ -362,7 +359,7 @@ export default function ChatWorkspace() {
 				if (!cancelled) {
 					const currentUser = useAuthStore.getState().user;
 					if (!currentUser) router.replace('/sign-in');
-					else setErrorMessage('Could not load your conversations.');
+					else toast.error('Could not load your conversations.');
 				}
 			}
 		};
@@ -386,7 +383,6 @@ export default function ChatWorkspace() {
 		activeRequest.current = null;
 		setCurrentChatId(null);
 		setMessages([]);
-		setErrorMessage(null);
 		setIsGenerating(false);
 		setMobileMenuOpen(false);
 		setSelectedModel(AVAILABLE_MODELS[0]);
@@ -411,12 +407,10 @@ export default function ChatWorkspace() {
 		if ((!content && selectedAttachments.length === 0) || isGenerating) return;
 		const wordCount = content.split(/\s+/u).filter(Boolean).length;
 		if (wordCount > 1_000) {
-			setErrorMessage('A message can contain up to 1,000 words.');
+			toast.error('A message can contain up to 1,000 words.');
 			return;
 		}
 
-		setErrorMessage(null);
-		setQuotaReached(false);
 		setIsGenerating(true);
 		const assistantId = crypto.randomUUID();
 		const controller = new AbortController();
@@ -510,12 +504,17 @@ export default function ChatWorkspace() {
 				error instanceof ChatRequestError &&
 				error.code === 'MONTHLY_QUOTA_EXCEEDED'
 			) {
-				setQuotaReached(true);
-				setErrorMessage(
+				toast.error(
 					`You have used your ${monthlyTokenAllowance.toLocaleString()} monthly tokens. Upgrade to Pro for a larger allowance.`,
+					{
+						action: {
+							label: 'Upgrade to Pro',
+							onClick: () => router.push('/dashboard'),
+						},
+					},
 				);
 			} else {
-				setErrorMessage(
+				toast.error(
 					error instanceof Error ? error.message : 'The AI response failed.',
 				);
 			}
@@ -543,7 +542,6 @@ export default function ChatWorkspace() {
 	};
 
 	const handleStartEditMessage = (message: Message) => {
-		setErrorMessage(null);
 		setEditingMessageId(message.id);
 		setEditingContent(message.content);
 	};
@@ -557,11 +555,10 @@ export default function ChatWorkspace() {
 		const content = editingContent.trim();
 		if (!currentChatId || !editingMessageId || !content) return;
 		if (content.split(/\s+/u).filter(Boolean).length > 1_000) {
-			setErrorMessage('A message can contain up to 1,000 words.');
+			toast.error('A message can contain up to 1,000 words.');
 			return;
 		}
 
-		setErrorMessage(null);
 		try {
 			const result = await editChatMessage.mutateAsync({
 				conversationId: currentChatId,
@@ -580,7 +577,7 @@ export default function ChatWorkspace() {
 			);
 			handleCancelEditMessage();
 		} catch (error) {
-			setErrorMessage(
+			toast.error(
 				error instanceof Error
 					? error.message
 					: 'Could not update this prompt.',
@@ -606,7 +603,7 @@ export default function ChatWorkspace() {
 				setSelectedModel(AVAILABLE_MODELS[0]);
 			}
 		} catch {
-			setErrorMessage('Unable to delete this conversation.');
+			toast.error('Unable to delete this conversation.');
 		}
 	};
 
@@ -634,7 +631,7 @@ export default function ChatWorkspace() {
 			);
 			updateHistory(items, currentChatId);
 		} catch {
-			setErrorMessage('Unable to rename this conversation.');
+			toast.error('Unable to rename this conversation.');
 		} finally {
 			setEditingChatId(null);
 		}
@@ -702,23 +699,6 @@ export default function ChatWorkspace() {
 						<ModeToggle />
 					</div>
 				</header>
-				{errorMessage && (
-					<div
-						role="alert"
-						className="mx-4 mt-3 flex items-center justify-between gap-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive sm:mx-6"
-					>
-						<span>{errorMessage}</span>
-						{quotaReached && (
-							<button
-								type="button"
-								onClick={() => router.push('/dashboard')}
-								className="shrink-0 cursor-pointer rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-white hover:bg-amber-600"
-							>
-								Upgrade to Pro
-							</button>
-						)}
-					</div>
-				)}
 				<Chat
 					messages={messages}
 					isGenerating={isGenerating}

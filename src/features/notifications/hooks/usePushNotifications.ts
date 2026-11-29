@@ -102,7 +102,7 @@ export function usePushNotifications() {
 					window.localStorage.removeItem(PREFERENCE_KEY);
 				}
 				setEnabled(false);
-				toast.error(errorMessage(caughtError), { position: 'top-right' });
+				toast.error(errorMessage(caughtError));
 			} finally {
 				setIsLoading(false);
 			}
@@ -159,7 +159,7 @@ export function usePushNotifications() {
 			window.localStorage.removeItem(PREFERENCE_KEY);
 			setEnabled(false);
 		} catch (caughtError) {
-			toast.error(errorMessage(caughtError), { position: 'top-right' });
+			toast.error(errorMessage(caughtError));
 		} finally {
 			setIsLoading(false);
 		}

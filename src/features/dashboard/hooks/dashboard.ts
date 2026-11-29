@@ -15,18 +15,9 @@ export function useUpdateProfile() {
 	const setUser = useAuthStore((s) => s.setUser);
 
 	const [isSaving, setIsSaving] = useState(false);
-	const [message, setMessage] = useState<string | null>(null);
-	const [error, setError] = useState<string | null>(null);
-
-	const clearFeedback = useCallback(() => {
-		setMessage(null);
-		setError(null);
-	}, []);
 
 	const updateProfile = useCallback(
 		async ({ firstName, lastName }: UpdateProfileInput) => {
-			setMessage(null);
-			setError(null);
 			setIsSaving(true);
 
 			try {
@@ -40,7 +31,6 @@ export function useUpdateProfile() {
 
 				if (!result.ok) {
 					const errMsg = result.error ?? 'Failed to update profile settings.';
-					setError(errMsg);
 					return { ok: false as const, error: errMsg };
 				}
 
@@ -54,11 +44,9 @@ export function useUpdateProfile() {
 				}
 
 				const successMsg = 'Profile settings updated.';
-				setMessage(successMsg);
 				return { ok: true as const, message: successMsg };
 			} catch {
 				const errMsg = 'Failed to update profile settings.';
-				setError(errMsg);
 				return { ok: false as const, error: errMsg };
 			} finally {
 				setIsSaving(false);
@@ -70,9 +58,6 @@ export function useUpdateProfile() {
 	return {
 		updateProfile,
 		isSaving,
-		message,
-		error,
-		clearFeedback,
 	};
 }
 
@@ -81,14 +66,8 @@ export function useDeleteAccount(redirectTo = '/sign-in') {
 	const clearAuth = useAuthStore((s) => s.clearAuth);
 
 	const [isDeleting, setIsDeleting] = useState(false);
-	const [deleteError, setDeleteError] = useState<string | null>(null);
-
-	const clearDeleteError = useCallback(() => {
-		setDeleteError(null);
-	}, []);
 
 	const deleteAccount = useCallback(async () => {
-		setDeleteError(null);
 		setIsDeleting(true);
 
 		try {
@@ -97,7 +76,6 @@ export function useDeleteAccount(redirectTo = '/sign-in') {
 			if (!result.ok) {
 				const errMsg =
 					result.error ?? 'Failed to delete account. Please try again.';
-				setDeleteError(errMsg);
 				return { ok: false as const, error: errMsg };
 			}
 
@@ -107,7 +85,6 @@ export function useDeleteAccount(redirectTo = '/sign-in') {
 			return { ok: true as const };
 		} catch {
 			const errMsg = 'Failed to delete account. Please try again.';
-			setDeleteError(errMsg);
 			return { ok: false as const, error: errMsg };
 		} finally {
 			setIsDeleting(false);
@@ -117,7 +94,5 @@ export function useDeleteAccount(redirectTo = '/sign-in') {
 	return {
 		deleteAccount,
 		isDeleting,
-		deleteError,
-		clearDeleteError,
 	};
 }

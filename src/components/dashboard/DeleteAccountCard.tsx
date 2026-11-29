@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuthStore } from '@/store/store';
 import api from '@/utils/api';
+import { toast } from 'sonner';
 
 export function DeleteAccountCard() {
 	const router = useRouter();
@@ -25,7 +26,6 @@ export function DeleteAccountCard() {
 	const [isConfirming, setIsConfirming] = useState(false);
 	const [confirmText, setConfirmText] = useState('');
 	const [isDeleting, setIsDeleting] = useState(false);
-	const [deleteError, setDeleteError] = useState<string | null>(null);
 
 	const canConfirmDelete = confirmText.trim() === 'DELETE';
 
@@ -33,7 +33,6 @@ export function DeleteAccountCard() {
 		e.preventDefault();
 		if (!canConfirmDelete || isDeleting) return;
 
-		setDeleteError(null);
 		setIsDeleting(true);
 
 		try {
@@ -48,7 +47,7 @@ export function DeleteAccountCard() {
 					err.response?.data?.error ||
 					'Failed to delete account. Please try again.'
 				: 'Failed to delete account. Please try again.';
-			setDeleteError(message);
+			toast.error(message);
 		} finally {
 			setIsDeleting(false);
 		}
@@ -72,16 +71,6 @@ export function DeleteAccountCard() {
 			{isConfirming ? (
 				<form onSubmit={handleDeleteAccount}>
 					<CardContent className="space-y-4 px-4 py-5 sm:px-6">
-						{deleteError && (
-							<div
-								role="alert"
-								className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive sm:text-sm"
-							>
-								<span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
-								<span>{deleteError}</span>
-							</div>
-						)}
-
 						<div className="space-y-1.5">
 							<Label
 								htmlFor="confirmDelete"
@@ -110,7 +99,6 @@ export function DeleteAccountCard() {
 							onClick={() => {
 								setIsConfirming(false);
 								setConfirmText('');
-								setDeleteError(null);
 							}}
 							className="h-10 w-full cursor-pointer sm:h-9 sm:w-auto"
 						>
