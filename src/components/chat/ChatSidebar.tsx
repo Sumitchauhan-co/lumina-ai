@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import {
 	type ChatHistorySection,
 	type ChatItem,
@@ -9,6 +8,7 @@ import {
 } from './ChatHistoryList';
 import { type SidebarTokenUsage, ChatSidebarFooter } from './ChatSidebarFooter';
 import { ChatSidebarHeader } from './ChatSidebarHeader';
+import { toast } from 'sonner';
 
 interface ChatSidebarProps {
 	sidebarOpen: boolean;
@@ -16,6 +16,9 @@ interface ChatSidebarProps {
 	mobileMenuOpen: boolean;
 	setMobileMenuOpen: (open: boolean) => void;
 	histories: ChatHistorySection[];
+	hasMoreConversations: boolean;
+	isLoadingMoreConversations: boolean;
+	onLoadMoreConversations: () => void;
 	tokenUsage: SidebarTokenUsage;
 	handleNewChat: () => void;
 	handleSelectChat: (id: string) => void;
@@ -36,6 +39,9 @@ export default function ChatSidebar({
 	mobileMenuOpen,
 	setMobileMenuOpen,
 	histories,
+	hasMoreConversations,
+	isLoadingMoreConversations,
+	onLoadMoreConversations,
 	tokenUsage,
 	handleNewChat,
 	handleSelectChat,
@@ -65,10 +71,10 @@ export default function ChatSidebar({
 			}),
 		}))
 		.filter((section) => section.chats.length > 0);
-
 	const noSearchResults =
 		searchTerms.length > 0 &&
 		histories.length > 0 &&
+		!hasMoreConversations &&
 		visibleHistories.length === 0;
 
 	useEffect(() => {
@@ -108,6 +114,9 @@ export default function ChatSidebar({
 					sidebarOpen={sidebarOpen}
 					setSidebarOpen={setSidebarOpen}
 					histories={visibleHistories}
+					hasMoreConversations={hasMoreConversations}
+					isLoadingMoreConversations={isLoadingMoreConversations}
+					onLoadMoreConversations={onLoadMoreConversations}
 					handleSelectChat={handleSelectChat}
 					handleStartEdit={handleStartEdit}
 					handleSaveEdit={handleSaveEdit}

@@ -43,6 +43,12 @@ interface ConversationRecord {
 	updatedAt: string;
 }
 
+interface ConversationPage {
+	conversations: ConversationRecord[];
+	hasMore: boolean;
+	nextOffset: number;
+}
+
 export interface Message {
 	id: string;
 	role: 'user' | 'assistant';
@@ -222,6 +228,9 @@ export default function ChatWorkspace() {
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 	const [conversations, setConversations] = useState<ConversationRecord[]>([]);
 	const [histories, setHistories] = useState<ChatHistorySection[]>([]);
+	const [hasMoreConversations, setHasMoreConversations] = useState(false);
+	const [isLoadingMoreConversations, setIsLoadingMoreConversations] =
+		useState(false);
 	const [currentChatId, setCurrentChatId] = useState<string | null>(null);
 	const [messages, setMessages] = useState<Message[]>([]);
 	const [selectedModel, setSelectedModel] = useState<LLMModel>(
@@ -238,6 +247,10 @@ export default function ChatWorkspace() {
 	const editChatMessage = useEditChatMessage();
 	const messagesEndRef = useRef<HTMLDivElement | null>(null);
 	const activeRequest = useRef<AbortController | null>(null);
+	const conversationsRef = useRef<ConversationRecord[]>([]);
+	const loadedConversationIds = useRef(new Set<string>());
+	const conversationOffset = useRef(0);
+	const loadingMoreConversations = useRef(false);
 	const pushNotifications = usePushNotifications();
 
 	usePagePresence(pathname, currentChatId);
@@ -260,6 +273,7 @@ export default function ChatWorkspace() {
 
 	const updateHistory = useCallback(
 		(items: ConversationRecord[], activeId: string | null) => {
+			conversationsRef.current = items;
 			setConversations(items);
 			setHistories(toHistory(items, activeId));
 		},
@@ -269,74 +283,131 @@ export default function ChatWorkspace() {
 	const loadConversationList = useCallback(
 		async (activeId: string | null = null) => {
 			const response =
-				await api.get<ApiEnvelope<ConversationRecord[]>>('/api/conversations');
-			const items = Array.isArray(response.data.data) ? response.data.data : [];
+				await api.get<ApiEnvelope<ConversationPage>>(
+					'/api/conversations?offset=0',
+				);
+			const page = response.data.data;
+			const items = Array.isArray(page.conversations)
+				? page.conversations
+				: [];
 			updateHistory(items, activeId);
+			setHasMoreConversations(page.hasMore);
+			loadedConversationIds.current = new Set(
+				items.map((conversation) => conversation.id),
+			);
+			conversationOffset.current = page.nextOffset;
 			return items;
 		},
 		[updateHistory],
 	);
 
-	const openConversation = useCallback(async (conversationId: string) => {
-		activeRequest.current?.abort();
-		setAttachments([]);
-		setEditingMessageId(null);
-		setEditingContent('');
-		activeRequest.current = null;
-		setIsGenerating(false);
-		setCurrentChatId(conversationId);
-		setMobileMenuOpen(false);
+	const handleLoadMoreConversations = useCallback(async () => {
+		if (!hasMoreConversations || loadingMoreConversations.current) return;
+
+		loadingMoreConversations.current = true;
+		setIsLoadingMoreConversations(true);
 		try {
-			const response = await api.get<
-				ApiEnvelope<{
-					id: string;
-					title: string;
-					defaultModel: string;
-					messages: ChatApiMessage[];
-				}>
-			>(`/api/conversations/${conversationId}`);
-			const conversation = response.data.data;
-			setSelectedModel(
-				(() => {
-					const hasProAccess =
-						useAuthStore.getState().planType === 'pro' &&
-						useAuthStore.getState().passStatus === 'active';
-					const requestedModel = AVAILABLE_MODELS.find(
-						(model) => model.id === conversation.defaultModel,
-					);
-					return requestedModel?.tier === 'Pro' && !hasProAccess
-						? AVAILABLE_MODELS[0]
-						: (requestedModel ?? AVAILABLE_MODELS[0]);
-				})(),
+			const offset = conversationOffset.current;
+			const response = await api.get<ApiEnvelope<ConversationPage>>(
+				`/api/conversations?offset=${offset}`,
 			);
-			setMessages(
-				(Array.isArray(conversation.messages) ? conversation.messages : [])
-					.filter(
-						(message) =>
-							(message.role === 'user' || message.role === 'assistant') &&
-							typeof message.content === 'string',
-					)
-					.map((message) => ({
-						id: message.id,
-						role: message.role as Message['role'],
-						content: message.content,
-						timestamp: formatTime(message.createdAt),
-						model: message.model ?? undefined,
-					})),
+			const page = response.data.data;
+			const currentConversations = conversationsRef.current;
+			const existingIds = new Set(currentConversations.map(({ id }) => id));
+			for (const conversation of page.conversations) {
+				loadedConversationIds.current.add(conversation.id);
+			}
+			const newConversations = page.conversations.filter(
+				({ id }) => !existingIds.has(id),
 			);
-			setHistories((items) =>
-				items.map((section) => ({
-					...section,
-					chats: section.chats.map((chat) => ({
-						...chat,
-						active: chat.id === conversationId,
-					})),
-				})),
-			);
+			const nextConversations = [
+				...currentConversations,
+				...newConversations,
+			];
+			updateHistory(nextConversations, currentChatId);
+			setHasMoreConversations(page.hasMore);
+			conversationOffset.current = page.nextOffset;
 		} catch {
-			toast.error('Could not load this conversation. Please try again.');
+			toast.error('Could not load more conversations. Please try again.');
+		} finally {
+			loadingMoreConversations.current = false;
+			setIsLoadingMoreConversations(false);
 		}
-	}, []);
+	}, [currentChatId, hasMoreConversations, updateHistory]);
+
+	const openConversation = useCallback(
+		async (conversationId: string) => {
+			activeRequest.current?.abort();
+			setAttachments([]);
+			setEditingMessageId(null);
+			setEditingContent('');
+			activeRequest.current = null;
+			setIsGenerating(false);
+			setCurrentChatId(conversationId);
+			setMobileMenuOpen(false);
+			try {
+				const response = await api.get<
+					ApiEnvelope<{
+						id: string;
+						title: string;
+						defaultModel: string;
+						updatedAt: string;
+						messages: ChatApiMessage[];
+					}>
+				>(`/api/conversations/${conversationId}`);
+				const conversation = response.data.data;
+				const loadedConversation: ConversationRecord = {
+					id: conversation.id,
+					title: conversation.title,
+					defaultModel: conversation.defaultModel,
+					updatedAt: conversation.updatedAt,
+				};
+				const existingConversations = conversationsRef.current;
+				const isAlreadyLoaded = existingConversations.some(
+					(item) => item.id === conversationId,
+				);
+				if (isAlreadyLoaded) {
+					updateHistory(existingConversations, conversationId);
+				} else {
+					updateHistory(
+						[loadedConversation, ...existingConversations],
+						conversationId,
+					);
+				}
+				setSelectedModel(
+					(() => {
+						const hasProAccess =
+							useAuthStore.getState().planType === 'pro' &&
+							useAuthStore.getState().passStatus === 'active';
+						const requestedModel = AVAILABLE_MODELS.find(
+							(model) => model.id === conversation.defaultModel,
+						);
+						return requestedModel?.tier === 'Pro' && !hasProAccess
+							? AVAILABLE_MODELS[0]
+							: (requestedModel ?? AVAILABLE_MODELS[0]);
+					})(),
+				);
+				setMessages(
+					(Array.isArray(conversation.messages) ? conversation.messages : [])
+						.filter(
+							(message) =>
+								(message.role === 'user' || message.role === 'assistant') &&
+								typeof message.content === 'string',
+						)
+						.map((message) => ({
+							id: message.id,
+							role: message.role as Message['role'],
+							content: message.content,
+							timestamp: formatTime(message.createdAt),
+							model: message.model ?? undefined,
+						})),
+				);
+			} catch {
+				toast.error('Could not load this conversation. Please try again.');
+			}
+		},
+		[updateHistory],
+	);
 
 	useEffect(() => {
 		if (!isHydrated) return;
@@ -348,12 +419,10 @@ export default function ChatWorkspace() {
 				const requestedConversationId = new URLSearchParams(
 					window.location.search,
 				).get('conversationId');
-				const requestedConversation = items.find(
-					(item) => item.id === requestedConversationId,
-				);
-				const initialConversation = requestedConversation ?? items[0];
-				if (!cancelled && initialConversation) {
-					await openConversation(initialConversation.id);
+				const initialConversationId =
+					requestedConversationId ?? items[0]?.id ?? null;
+				if (!cancelled && initialConversationId) {
+					await openConversation(initialConversationId);
 				}
 			} catch {
 				if (!cancelled) {
@@ -481,6 +550,13 @@ export default function ChatWorkspace() {
 							record,
 							...conversations.filter((item) => item.id !== record.id),
 						];
+						if (
+							!currentChatId &&
+							!loadedConversationIds.current.has(record.id)
+						) {
+							conversationOffset.current += 1;
+							loadedConversationIds.current.add(record.id);
+						}
 						setConversations(items);
 						setHistories(toHistory(items, record.id));
 					} else if (event.type === 'delta') {
@@ -594,6 +670,12 @@ export default function ChatWorkspace() {
 			const items = conversations.filter(
 				(conversation) => conversation.id !== chatId,
 			);
+			if (loadedConversationIds.current.delete(chatId)) {
+				conversationOffset.current = Math.max(
+					0,
+					conversationOffset.current - 1,
+				);
+			}
 			const deletingCurrentConversation = currentChatId === chatId;
 			updateHistory(items, deletingCurrentConversation ? null : currentChatId);
 			if (deletingCurrentConversation) {
@@ -645,6 +727,9 @@ export default function ChatWorkspace() {
 				mobileMenuOpen={mobileMenuOpen}
 				setMobileMenuOpen={setMobileMenuOpen}
 				histories={histories}
+				hasMoreConversations={hasMoreConversations}
+				isLoadingMoreConversations={isLoadingMoreConversations}
+				onLoadMoreConversations={handleLoadMoreConversations}
 				tokenUsage={{ used: tokensUsedThisMonth, limit: monthlyTokenAllowance }}
 				handleNewChat={handleNewChat}
 				handleSelectChat={handleSelectChat}

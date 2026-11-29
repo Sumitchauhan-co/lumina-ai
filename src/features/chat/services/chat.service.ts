@@ -243,6 +243,27 @@ export const listConversations = async (userId: string) =>
 		.where(eq(conversationsTable.userId, userId))
 		.orderBy(desc(conversationsTable.updatedAt));
 
+export const listConversationsPage = async (
+	userId: string,
+	offset: number,
+	pageSize: number,
+) => {
+	const results = await getDb()
+		.select()
+		.from(conversationsTable)
+		.where(eq(conversationsTable.userId, userId))
+		.orderBy(desc(conversationsTable.updatedAt), desc(conversationsTable.id))
+		.limit(pageSize + 1)
+		.offset(offset);
+	const conversations = results.slice(0, pageSize);
+
+	return {
+		conversations,
+		hasMore: results.length > pageSize,
+		nextOffset: offset + conversations.length,
+	};
+};
+
 export const createConversation = async (
 	userId: string,
 	input: CreateConversationInput,

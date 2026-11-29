@@ -1,18 +1,38 @@
 import {
 	createConversation,
 	listConversations,
+	listConversationsPage,
 } from '@/features/chat/services/chat.service';
 import { createConversationSchema } from '@/features/chat/models/chat.model';
 import { authenticate } from '@/utils/authenticate';
-import { handleApiError } from '@/utils/apiError';
+import ApiError, { handleApiError } from '@/utils/apiError';
 import ApiResponse from '@/utils/apiResponse';
 import { validateBody } from '@/utils/validate';
 
-export const GET = authenticate(async (_request, { user }) => {
+const CONVERSATION_PAGE_SIZE = 10;
+
+export const GET = authenticate(async (request, { user }) => {
 	try {
+		const offsetParam = new URL(request.url).searchParams.get('offset');
+		if (offsetParam === null) {
+			return ApiResponse.ok(
+				'Conversations fetched successfully',
+				await listConversations(user.id),
+			);
+		}
+
+		const offset = Number(offsetParam);
+		if (!Number.isSafeInteger(offset) || offset < 0) {
+			throw ApiError.badRequest('Conversation offset must be a non-negative integer');
+		}
+
 		return ApiResponse.ok(
-			'Conversations fetched successfully',
-			await listConversations(user.id),
+			'Conversation page fetched successfully',
+			await listConversationsPage(
+				user.id,
+				offset,
+				CONVERSATION_PAGE_SIZE,
+			),
 		);
 	} catch (error) {
 		return handleApiError(error);
