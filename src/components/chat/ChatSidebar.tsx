@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
 	type ChatHistorySection,
 	type ChatItem,
@@ -8,7 +8,6 @@ import {
 } from './ChatHistoryList';
 import { type SidebarTokenUsage, ChatSidebarFooter } from './ChatSidebarFooter';
 import { ChatSidebarHeader } from './ChatSidebarHeader';
-import { toast } from 'sonner';
 
 interface ChatSidebarProps {
 	sidebarOpen: boolean;
@@ -54,7 +53,6 @@ export default function ChatSidebar({
 }: ChatSidebarProps) {
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [searchTerm, setSearchTerm] = useState('');
-	const hasShownNoResultsToast = useRef(false);
 
 	const searchTerms = searchTerm
 		.toLowerCase()
@@ -71,21 +69,6 @@ export default function ChatSidebar({
 			}),
 		}))
 		.filter((section) => section.chats.length > 0);
-	const noSearchResults =
-		searchTerms.length > 0 &&
-		histories.length > 0 &&
-		!hasMoreConversations &&
-		visibleHistories.length === 0;
-
-	useEffect(() => {
-		if (!noSearchResults) {
-			hasShownNoResultsToast.current = false;
-			return;
-		}
-		if (hasShownNoResultsToast.current) return;
-		toast.info('No conversations found.');
-		hasShownNoResultsToast.current = true;
-	}, [noSearchResults]);
 
 	return (
 		<>

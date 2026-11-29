@@ -4,6 +4,7 @@ import {
 	Edit2,
 	Loader2,
 	MessageCircle,
+	MessageSquareX,
 	MoreHorizontal,
 	Trash2,
 } from 'lucide-react';
@@ -48,6 +49,18 @@ function resizeRenameTextarea(el: HTMLTextAreaElement | null) {
 		el.scrollHeight > MAX_RENAME_INPUT_HEIGHT ? 'auto' : 'hidden';
 }
 
+function NoChatHistoryFound() {
+	return (
+		<div
+			role="status"
+			className="mx-1 my-2 flex items-center justify-center gap-2 rounded-xl bg-zinc-950 px-3 py-2.5 text-xs font-normal text-zinc-400"
+		>
+			<MessageSquareX className="h-4 w-4 shrink-0 text-zinc-400" />
+			<span>No chat history found</span>
+		</div>
+	);
+}
+
 interface ChatHistoryListProps {
 	sidebarOpen: boolean;
 	setSidebarOpen: (open: boolean) => void;
@@ -88,6 +101,8 @@ export function ChatHistoryList({
 	);
 	const renameTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+	const hasAnyChats = histories.some((section) => section.chats.length > 0);
+
 	const syncRenameHeight = useCallback(() => {
 		resizeRenameTextarea(renameTextareaRef.current);
 	}, []);
@@ -114,7 +129,12 @@ export function ChatHistoryList({
 				onClick={() => !sidebarOpen && setSidebarOpen(true)}
 				className={`scrollbar-thin scrollbar-thumb-zinc-800 flex-1 space-y-2 overflow-y-auto px-2.5 py-1 ${!sidebarOpen ? 'flex cursor-pointer flex-col items-center' : ''}`}
 			>
-				{histories.map((section: ChatHistorySection, idx: number) => (
+				{!hasAnyChats ? (
+					sidebarOpen && !isLoadingMoreConversations ? (
+						<NoChatHistoryFound />
+					) : null
+				) : (
+					histories.map((section: ChatHistorySection, idx: number) => (
 						<div
 							key={idx}
 							className={`space-y-0.5 ${!sidebarOpen ? 'flex w-full flex-col items-center' : ''}`}
@@ -283,7 +303,8 @@ export function ChatHistoryList({
 								);
 							})}
 						</div>
-					))}
+					))
+				)}
 				{hasMoreConversations && (
 					<button
 						type="button"
@@ -305,9 +326,7 @@ export function ChatHistoryList({
 						)}
 						{sidebarOpen && (
 							<span className="text-xs">
-								{isLoadingMoreConversations
-									? 'Loading...'
-									: 'Load 10 more'}
+								{isLoadingMoreConversations ? 'Loading...' : 'Load 10 more'}
 							</span>
 						)}
 					</button>
