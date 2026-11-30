@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
 import { Mail, Lock, User, ArrowRight, Info, Loader2 } from 'lucide-react';
 import Lumina from '@/components/icon';
 import { useRouter } from 'next/navigation';
 import api from '@/utils/api';
+import { useForm } from 'react-hook-form';
 import {
 	type SubscriptionDetails,
 	type UserProfile,
@@ -15,21 +15,27 @@ import { toast } from 'sonner';
 
 type AuthUser = UserProfile & SubscriptionDetails;
 
+interface SignUpFormValues {
+	name: string;
+	email: string;
+	password: string;
+}
+
 export default function SignUp() {
 	const router = useRouter();
-	const [name, setName] = useState('');
-	const [email, setEmail] = useState('');
-	const [password, setPassword] = useState('');
-	const [loading, setLoading] = useState(false);
+	const {
+		register,
+		handleSubmit,
+		formState: { errors, isSubmitting },
+	} = useForm<SignUpFormValues>({
+		defaultValues: { name: '', email: '', password: '' },
+	});
 	const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
 	const setSubscriptionDetails = useAuthStore(
 		(state) => state.setSubscriptionDetails,
 	);
 
-	const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-		e.preventDefault();
-		setLoading(true);
-
+	const handleSignUp = async ({ name, email, password }: SignUpFormValues) => {
 		const [firstName, ...lastNameParts] = name.trim().split(/\s+/);
 
 		try {
@@ -58,8 +64,6 @@ export default function SignUp() {
 							'Unable to create your account. Please try again.')
 					: 'Unable to create your account. Please try again.',
 			);
-		} finally {
-			setLoading(false);
 		}
 	};
 
@@ -139,46 +143,90 @@ export default function SignUp() {
 
 				{/* Sign Up Form */}
 				<form
-					onSubmit={handleSubmit}
+					onSubmit={handleSubmit(handleSignUp)}
+					noValidate
 					className="space-y-4"
 				>
 					<div>
-						<label className="block text-xs font-medium text-foreground/80 mb-1.5">
+						<label
+							htmlFor="signup-name"
+							className="block text-xs font-medium text-foreground/80 mb-1.5"
+						>
 							Full Name
 						</label>
 						<div className="relative">
 							<User className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
 							<input
+								id="signup-name"
 								type="text"
-								required
-								value={name}
-								onChange={(e) => setName(e.target.value)}
+								aria-invalid={Boolean(errors.name)}
+								aria-describedby={
+									errors.name ? 'signup-name-error' : undefined
+								}
+								{...register('name', {
+									required: 'Full name is required.',
+									validate: (value) =>
+										value.trim().length > 0 || 'Full name is required.',
+								})}
 								placeholder="John Doe"
 								className="w-full bg-background/70 border border-border rounded-xl px-3.5 py-2.5 pl-10 text-xs sm:text-sm text-foreground dark:text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
 							/>
 						</div>
+						{errors.name && (
+							<p
+								id="signup-name-error"
+								role="alert"
+								className="mt-1.5 text-xs text-destructive"
+							>
+								{errors.name.message}
+							</p>
+						)}
 					</div>
 
 					<div>
-						<label className="block text-xs font-medium text-foreground/80 mb-1.5">
+						<label
+							htmlFor="signup-email"
+							className="block text-xs font-medium text-foreground/80 mb-1.5"
+						>
 							Email Address
 						</label>
 						<div className="relative">
 							<Mail className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
 							<input
+								id="signup-email"
 								type="email"
-								required
-								value={email}
-								onChange={(e) => setEmail(e.target.value)}
+								aria-invalid={Boolean(errors.email)}
+								aria-describedby={
+									errors.email ? 'signup-email-error' : undefined
+								}
+								{...register('email', {
+									required: 'Email address is required.',
+									pattern: {
+										value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+										message: 'Please enter a valid email address.',
+									},
+								})}
 								placeholder="example@gmail.com"
 								className="w-full bg-background/70 border border-border rounded-xl px-3.5 py-2.5 pl-10 text-xs sm:text-sm text-foreground dark:text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
 							/>
 						</div>
+						{errors.email && (
+							<p
+								id="signup-email-error"
+								role="alert"
+								className="mt-1.5 text-xs text-destructive"
+							>
+								{errors.email.message}
+							</p>
+						)}
 					</div>
 
 					<div>
 						<div className="mb-1.5 flex items-center gap-1.5">
-							<label className="block text-xs font-medium text-foreground/80">
+							<label
+								htmlFor="signup-password"
+								className="block text-xs font-medium text-foreground/80"
+							>
 								Password
 							</label>
 							<span className="group relative inline-flex">
@@ -203,24 +251,47 @@ export default function SignUp() {
 						<div className="relative">
 							<Lock className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
 							<input
+								id="signup-password"
 								type="password"
-								required
-								minLength={8}
-								pattern="(?=.*[A-Z])(?=.*[0-9]).*"
-								value={password}
-								onChange={(e) => setPassword(e.target.value)}
+								aria-invalid={Boolean(errors.password)}
+								aria-describedby={
+									errors.password
+										? 'signup-password-error'
+										: 'signup-password-requirements'
+								}
+								{...register('password', {
+									required: 'Password is required.',
+									minLength: {
+										value: 8,
+										message: 'Password must be at least 8 characters.',
+									},
+									pattern: {
+										value: /^(?=.*[A-Z])(?=.*[0-9]).*$/,
+										message:
+											'Password must contain at least one uppercase letter and one number.',
+									},
+								})}
 								placeholder="At least 8 characters"
 								className="w-full bg-background/70 border border-border rounded-xl px-3.5 py-2.5 pl-10 text-xs sm:text-sm text-foreground dark:text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
 							/>
 						</div>
+						{errors.password && (
+							<p
+								id="signup-password-error"
+								role="alert"
+								className="mt-1.5 text-xs text-destructive"
+							>
+								{errors.password.message}
+							</p>
+						)}
 					</div>
 
 					<button
 						type="submit"
-						disabled={loading}
+						disabled={isSubmitting}
 						className="w-full flex items-center justify-center gap-2 mt-2 py-2.5 px-4 rounded-xl bg-[#2563EB] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 disabled:opacity-50"
 					>
-						{loading ? (
+						{isSubmitting ? (
 							<Loader2 className="h-4 w-4 animate-spin" />
 						) : (
 							<>

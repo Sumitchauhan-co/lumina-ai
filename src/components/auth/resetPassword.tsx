@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import axios from 'axios';
+import { useState } from 'react';
 import {
 	Lock,
 	ArrowRight,
@@ -12,53 +13,67 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Lumina from '@/components/icon';
+import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import api from '@/utils/api';
 
 interface ResetPasswordProps {
 	token?: string;
 	onSubmit?: (newPassword: string) => Promise<void> | void;
 }
 
-export default function ResetPassword({ onSubmit }: ResetPasswordProps) {
+interface ResetPasswordFormValues {
+	password: string;
+	confirmPassword: string;
+}
+
+export default function ResetPassword({
+	token,
+	onSubmit,
+}: ResetPasswordProps) {
 	const router = useRouter();
-	const [password, setPassword] = useState('');
-	const [confirmPassword, setConfirmPassword] = useState('');
 	const [showPassword, setShowPassword] = useState(false);
-	const [loading, setLoading] = useState(false);
 	const [success, setSuccess] = useState(false);
+	const {
+		register,
+		handleSubmit,
+		getValues,
+		formState: { errors, isSubmitting },
+	} = useForm<ResetPasswordFormValues>({
+		defaultValues: { password: '', confirmPassword: '' },
+	});
 
-	const handleSubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
-
-		if (password.length < 8) {
-			toast.error('Password must be at least 8 characters long.');
-			return;
-		}
-
-		if (password !== confirmPassword) {
-			toast.error('Passwords do not match.');
-			return;
-		}
-
-		setLoading(true);
-
+	const handleResetPassword = async ({
+		password,
+		confirmPassword,
+	}: ResetPasswordFormValues) => {
 		try {
 			if (onSubmit) {
 				await onSubmit(password);
-			}
-		} catch (error) {
-			toast.error(
-				error instanceof Error ? error.message : 'Unable to reset password.',
-			);
-			setLoading(false);
-			return;
-		}
+			} else {
+				const resetToken =
+					token || new URLSearchParams(window.location.search).get('token');
+				if (!resetToken) {
+					toast.error('Password reset link is invalid or missing its token.');
+					return;
+				}
 
-		setTimeout(() => {
-			setLoading(false);
+				await api.post(
+					`/api/auth/resetPassword?token=${encodeURIComponent(resetToken)}`,
+					{ newPassword: password, confirmPassword },
+				);
+			}
 			setSuccess(true);
 			toast.success('Password updated successfully.');
-		}, 1200);
+		} catch (error) {
+			toast.error(
+				axios.isAxiosError<{ message?: string }>(error)
+					? (error.response?.data?.message ?? 'Unable to reset password.')
+					: error instanceof Error
+						? error.message
+						: 'Unable to reset password.',
+			);
+		}
 	};
 
 	return (
@@ -95,21 +110,33 @@ export default function ResetPassword({ onSubmit }: ResetPasswordProps) {
 					</div>
 				) : (
 					<form
-						onSubmit={handleSubmit}
+						onSubmit={handleSubmit(handleResetPassword)}
+						noValidate
 						className="space-y-4"
 					>
 						<div>
-							<label className="block text-xs font-medium text-foreground/80 mb-1.5">
+							<label
+								htmlFor="reset-password"
+								className="block text-xs font-medium text-foreground/80 mb-1.5"
+							>
 								New Password
 							</label>
 							<div className="relative">
 								<Lock className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
 								<input
+									id="reset-password"
 									type={showPassword ? 'text' : 'password'}
-									required
-									minLength={8}
-									value={password}
-									onChange={(e) => setPassword(e.target.value)}
+									aria-invalid={Boolean(errors.password)}
+									aria-describedby={
+										errors.password ? 'reset-password-error' : undefined
+									}
+									{...register('password', {
+										required: 'Password is required.',
+										minLength: {
+											value: 8,
+											message: 'Password must be at least 8 characters long.',
+										},
+									})}
 									placeholder="At least 8 characters"
 									className="w-full bg-background/70 border border-border rounded-xl px-3.5 py-2.5 pl-10 pr-10 text-xs sm:text-sm text-foreground dark:text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
 								/>
@@ -126,32 +153,62 @@ export default function ResetPassword({ onSubmit }: ResetPasswordProps) {
 									)}
 								</button>
 							</div>
+							{errors.password && (
+								<p
+									id="reset-password-error"
+									role="alert"
+									className="mt-1.5 text-xs text-destructive"
+								>
+									{errors.password.message}
+								</p>
+							)}
 						</div>
 
 						<div>
-							<label className="block text-xs font-medium text-foreground/80 mb-1.5">
+							<label
+								htmlFor="reset-confirm-password"
+								className="block text-xs font-medium text-foreground/80 mb-1.5"
+							>
 								Confirm New Password
 							</label>
 							<div className="relative">
 								<Lock className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
 								<input
+									id="reset-confirm-password"
 									type={showPassword ? 'text' : 'password'}
-									required
-									minLength={8}
-									value={confirmPassword}
-									onChange={(e) => setConfirmPassword(e.target.value)}
+									aria-invalid={Boolean(errors.confirmPassword)}
+									aria-describedby={
+										errors.confirmPassword
+											? 'reset-confirm-password-error'
+											: undefined
+									}
+									{...register('confirmPassword', {
+										required: 'Please confirm your new password.',
+										validate: (value) =>
+											value === getValues('password') ||
+											'Passwords do not match.',
+									})}
 									placeholder="Repeat new password"
 									className="w-full bg-background/70 border border-border rounded-xl px-3.5 py-2.5 pl-10 text-xs sm:text-sm text-foreground dark:text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
 								/>
 							</div>
+							{errors.confirmPassword && (
+								<p
+									id="reset-confirm-password-error"
+									role="alert"
+									className="mt-1.5 text-xs text-destructive"
+								>
+									{errors.confirmPassword.message}
+								</p>
+							)}
 						</div>
 
 						<button
 							type="submit"
-							disabled={loading}
+							disabled={isSubmitting}
 							className="w-full flex items-center justify-center gap-2 mt-2 py-2.5 px-4 rounded-xl bg-[#2563EB] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 disabled:opacity-50 cursor-pointer"
 						>
-							{loading ? (
+							{isSubmitting ? (
 								<Loader2 className="h-4 w-4 animate-spin" />
 							) : (
 								<>

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import axios from 'axios';
+import { useState } from 'react';
 import {
 	Mail,
 	ArrowRight,
@@ -10,28 +11,50 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import Lumina from '@/components/icon';
+import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
+import api from '@/utils/api';
 
 interface ForgotPasswordProps {
 	onSubmit?: (email: string) => Promise<void> | void;
 }
 
+interface ForgotPasswordFormValues {
+	email: string;
+}
+
 export default function ForgotPassword({ onSubmit }: ForgotPasswordProps) {
-	const [email, setEmail] = useState('');
-	const [loading, setLoading] = useState(false);
+	const [submittedEmail, setSubmittedEmail] = useState('');
 	const [submitted, setSubmitted] = useState(false);
+	const {
+		register,
+		handleSubmit,
+		formState: { errors, isSubmitting },
+	} = useForm<ForgotPasswordFormValues>({
+		defaultValues: { email: '' },
+	});
 
-	const handleSubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
-		setLoading(true);
-
-		if (onSubmit) {
-			await onSubmit(email);
-		}
-
-		setTimeout(() => {
-			setLoading(false);
+	const submitForgotPassword = async ({
+		email,
+	}: ForgotPasswordFormValues) => {
+		try {
+			if (onSubmit) {
+				await onSubmit(email);
+			} else {
+				await api.post('/api/auth/forgotPassword', { email });
+			}
+			setSubmittedEmail(email);
 			setSubmitted(true);
-		}, 1200);
+		} catch (error) {
+			toast.error(
+				axios.isAxiosError<{ message?: string }>(error)
+					? (error.response?.data?.message ??
+							'Unable to send a password reset link. Please try again.')
+					: error instanceof Error
+						? error.message
+						: 'Unable to send a password reset link. Please try again.',
+			);
+		}
 	};
 
 	return (
@@ -52,7 +75,7 @@ export default function ForgotPassword({ onSubmit }: ForgotPasswordProps) {
 					</h1>
 					<p className="text-xs text-muted-foreground mt-1 max-w-xs">
 						{submitted
-							? `We sent a password reset link to ${email}`
+							? `We sent a password reset link to ${submittedEmail}`
 							: 'Enter the email address associated with your account and we will send you a reset link'}
 					</p>
 				</div>
@@ -77,32 +100,54 @@ export default function ForgotPassword({ onSubmit }: ForgotPasswordProps) {
 					</div>
 				) : (
 					<form
-						onSubmit={handleSubmit}
+						onSubmit={handleSubmit(submitForgotPassword)}
+						noValidate
 						className="space-y-4"
 					>
 						<div>
-							<label className="block text-xs font-medium text-foreground/80 mb-1.5">
+							<label
+								htmlFor="forgot-password-email"
+								className="block text-xs font-medium text-foreground/80 mb-1.5"
+							>
 								Email Address
 							</label>
 							<div className="relative">
 								<Mail className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
 								<input
+									id="forgot-password-email"
 									type="email"
-									required
-									value={email}
-									onChange={(e) => setEmail(e.target.value)}
+									aria-invalid={Boolean(errors.email)}
+									aria-describedby={
+										errors.email ? 'forgot-password-email-error' : undefined
+									}
+									{...register('email', {
+										required: 'Email address is required.',
+										pattern: {
+											value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+											message: 'Please enter a valid email address.',
+										},
+									})}
 									placeholder="example@gmail.com"
 									className="w-full bg-background/70 border border-border rounded-xl px-3.5 py-2.5 pl-10 text-xs sm:text-sm text-foreground dark:text-white placeholder:text-muted-foreground focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/30 transition-all"
 								/>
 							</div>
+							{errors.email && (
+								<p
+									id="forgot-password-email-error"
+									role="alert"
+									className="mt-1.5 text-xs text-destructive"
+								>
+									{errors.email.message}
+								</p>
+							)}
 						</div>
 
 						<button
 							type="submit"
-							disabled={loading}
+							disabled={isSubmitting}
 							className="w-full flex items-center justify-center gap-2 mt-2 py-2.5 px-4 rounded-xl bg-[#2563EB] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 disabled:opacity-50 cursor-pointer"
 						>
-							{loading ? (
+							{isSubmitting ? (
 								<Loader2 className="h-4 w-4 animate-spin" />
 							) : (
 								<>

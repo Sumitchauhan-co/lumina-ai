@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import {
 	Plus_Jakarta_Sans,
 	Poppins,
@@ -35,6 +35,25 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
 	title: 'Lumina AI - Workspace',
 	description: 'Next-generation multi-model AI assistant workspace',
+	manifest: '/manifest.json',
+	appleWebApp: {
+		capable: true,
+		statusBarStyle: 'black-translucent',
+		title: 'Lumina',
+	},
+	icons: {
+		icon: [
+			{ url: '/favicon-192x192.png', sizes: '192x192', type: 'image/png' },
+			{ url: '/favicon-512x512.png', sizes: '512x512', type: 'image/png' },
+		],
+		apple: [
+			{ url: '/favicon-192x192.png', sizes: '192x192', type: 'image/png' },
+		],
+	},
+};
+
+export const viewport: Viewport = {
+	themeColor: '#6366f1',
 };
 
 export default function RootLayout({
