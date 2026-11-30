@@ -1,0 +1,71 @@
+{
+	"name": "Lumina",
+	"short_name": "Lumina",
+	"description": "Multi-LLM AI assistant workspace for chat, productivity, and seamless model switching.",
+	"start_url": "/",
+	"id": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#09090b",
+	"theme_color": "#6366f1",
+	"orientation": "portrait",
+	"lang": "en",
+	"dir": "ltr",
+	"categories": ["productivity", "utilities"],
+	"display_override": ["standalone", "minimal-ui"],
+	"icons": [
+		{
+			"src": "/favicon-192x192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/favicon-512x512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any maskable"
+		}
+	],
+	"shortcuts": [
+		{
+			"name": "AI Chat",
+			"short_name": "Chat",
+			"url": "/",
+			"description": "Start or continue an AI conversation",
+			"icons": [
+				{
+					"src": "/icons/shortcut-Home-192.png",
+					"sizes": "192x192",
+					"type": "image/png"
+				}
+			]
+		},
+		{
+			"name": "Workspace Dashboard",
+			"short_name": "Dashboard",
+			"url": "/dashboard",
+			"description": "View workspace overview and token usage",
+			"icons": [
+				{
+					"src": "/icons/shortcut-LayoutDashboard-192.png",
+					"sizes": "192x192",
+					"type": "image/png"
+				}
+			]
+		},
+		{
+			"name": "Billing & Plans",
+			"short_name": "Billing",
+			"url": "/dashboard?tab=billing",
+			"description": "Manage subscription plan and monthly token allowance",
+			"icons": [
+				{
+					"src": "/icons/shortcut-CreditCard-192.png",
+					"sizes": "192x192",
+					"type": "image/png"
+				}
+			]
+		}
+	]
+}
