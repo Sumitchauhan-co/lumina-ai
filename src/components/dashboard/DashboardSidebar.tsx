@@ -8,7 +8,7 @@ import {
 	X,
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -85,24 +85,14 @@ export function DashboardSidebar({
 	const searchParams = useSearchParams();
 	const urlTab = parseDashboardTab(searchParams.get('tab'));
 
-	const [internalTab, setInternalTab] = useState<DashboardTab>(
-		controlledTab ?? urlTab,
-	);
-
-	useEffect(() => {
-		setInternalTab(urlTab);
-		if (onSelectTab) {
-			onSelectTab(urlTab);
-		}
-	}, [urlTab, onSelectTab]);
-
-	const currentTab = controlledTab ?? internalTab;
+	const currentTab = controlledTab ?? urlTab;
 
 	const handleTabClick = useCallback(
 		(tab: DashboardTab) => {
-			setInternalTab(tab);
 			onSelectTab?.(tab);
 			onCloseMobile?.();
+
+			if (onSelectTab) return;
 
 			const params = new URLSearchParams(searchParams.toString());
 			if (tab === 'overview') {

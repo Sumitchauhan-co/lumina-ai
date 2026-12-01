@@ -15,8 +15,8 @@
 	"display_override": ["standalone", "minimal-ui"],
 	"icons": [
 		{
-			"src": "/favicon-192x192.png",
-			"sizes": "192x192",
+			"src": "/favicon-196x196.png",
+			"sizes": "196x196",
 			"type": "image/png",
 			"purpose": "any"
 		},

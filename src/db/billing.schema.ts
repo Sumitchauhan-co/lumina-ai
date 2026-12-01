@@ -59,7 +59,7 @@ export const subscriptionsTable = pgTable(
 				| 'expired'
 			>(),
 		monthlyTokenAllowance: integer('monthly_token_allowance')
-			.default(1000)
+			.default(500)
 			.notNull(),
 		currentPeriodStart: timestamp('current_period_start', {
 			withTimezone: true,

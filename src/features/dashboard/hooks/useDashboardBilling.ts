@@ -6,46 +6,73 @@ import type { BillingStatusResponse } from '@/components/dashboard/types';
 import { useAuthStore } from '@/store/store';
 import api from '@/utils/api';
 
-export function useDashboardBilling({ autoLoad = true }: { autoLoad?: boolean } = {}) {
-	const setSubscriptionDetails = useAuthStore((state) => state.setSubscriptionDetails);
-	const [billingStatus, setBillingStatus] = useState<BillingStatusResponse | null>(null);
-	const [isLoading, setIsLoading] = useState(true);
+interface UseDashboardBillingOptions {
+	autoLoad?: boolean;
+}
 
-	const refreshBilling = useCallback(async () => {
-		try {
-			const response = await api.get<BillingStatusResponse>('/api/billing/status');
-			const status = response.data.data ?? response.data;
-			setBillingStatus(status);
-			if (status.planType && status.passStatus) {
-				setSubscriptionDetails({
-					planType: status.planType,
-					passStatus: status.passStatus,
-					passExpiryDate: status.passExpiryDate,
-					monthlyTokenAllowance: status.quota?.monthlyTokenAllowance,
-					tokensUsedThisMonth: status.quota?.tokensUsedThisMonth,
-				});
+export function useDashboardBilling({
+	autoLoad = true,
+}: UseDashboardBillingOptions = {}) {
+	const setSubscriptionDetails = useAuthStore(
+		(state) => state.setSubscriptionDetails,
+	);
+	const [billingStatus, setBillingStatus] =
+		useState<BillingStatusResponse | null>(null);
+	const [isLoading, setIsLoading] = useState(autoLoad);
+
+	const refreshBilling = useCallback(
+		async (options?: { showErrorToast?: boolean }) => {
+			const shouldToast = options?.showErrorToast ?? !autoLoad;
+			setIsLoading(true);
+			try {
+				const response = await api.get<BillingStatusResponse>(
+					'/api/billing/status',
+				);
+				const status = response.data.data ?? response.data;
+				setBillingStatus(status);
+
+				if (status.planType && status.passStatus) {
+					setSubscriptionDetails({
+						planType: status.planType,
+						passStatus: status.passStatus,
+						passExpiryDate: status.passExpiryDate,
+						monthlyTokenAllowance: status.quota?.monthlyTokenAllowance,
+						tokensUsedThisMonth: status.quota?.tokensUsedThisMonth,
+					});
+				}
+				return status;
+			} catch (requestError) {
+				const statusCode = (
+					requestError as { response?: { status?: number } } | undefined
+				)?.response?.status;
+				const message =
+					requestError instanceof Error
+						? requestError.message
+						: 'Failed to load billing details.';
+
+				if (shouldToast && statusCode !== 401) {
+					toast.error(message);
+				}
+				return null;
+			} finally {
+				setIsLoading(false);
 			}
-			return status;
-		} catch (requestError) {
-			const message =
-				requestError instanceof Error
-					? requestError.message
-					: 'Failed to load billing details.';
-			if (autoLoad) toast.error(message);
-			return null;
-		} finally {
-			setIsLoading(false);
-		}
-	}, [autoLoad, setSubscriptionDetails]);
+		},
+		[autoLoad, setSubscriptionDetails],
+	);
 
 	useEffect(() => {
 		if (!autoLoad) return;
+		let active = true;
 
-		const timeoutId = window.setTimeout(() => {
-			void refreshBilling();
-		}, 0);
+		void (async () => {
+			await refreshBilling({ showErrorToast: false });
+			if (!active) return;
+		})();
 
-		return () => window.clearTimeout(timeoutId);
+		return () => {
+			active = false;
+		};
 	}, [autoLoad, refreshBilling]);
 
 	return { billingStatus, isLoading, refreshBilling };

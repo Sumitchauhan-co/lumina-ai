@@ -52,16 +52,12 @@ export function DashboardShell({
 	const searchParams = useSearchParams();
 	const urlTab = parseTabParam(searchParams.get('tab'), initialTab);
 
-	const [activeTab, setActiveTab] = useState<DashboardTab>(urlTab);
+	const activeTab = urlTab;
 	const [mobileOpen, setMobileOpen] = useState(false);
 
 	const user = useAuthStore((s) => s.user);
 	const isHydrated = useAuthStore((s) => s.isHydrated);
 	const fetchUser = useAuthStore((s) => s.fetchUser);
-
-	useEffect(() => {
-		setActiveTab(urlTab);
-	}, [urlTab]);
 
 	useEffect(() => {
 		if (isHydrated && !user) {
@@ -75,7 +71,6 @@ export function DashboardShell({
 				router.push('/');
 				return;
 			}
-			setActiveTab(tab);
 
 			const params = new URLSearchParams(searchParams.toString());
 			if (tab === 'overview') {

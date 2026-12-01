@@ -68,7 +68,7 @@ export const usersTable = pgTable('users', {
 
 	// ================= TOKEN USAGE ============================
 	monthlyTokenAllowance: integer('monthly_token_allowance')
-		.default(1000)
+		.default(500)
 		.notNull(),
 	tokensUsedThisMonth: integer('tokens_used_this_month').default(0).notNull(),
 

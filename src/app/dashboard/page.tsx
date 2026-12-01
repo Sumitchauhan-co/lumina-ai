@@ -23,19 +23,15 @@ export default function DashboardPage() {
 	const router = useRouter();
 	const user = useAuthStore((s) => s.user);
 	const planType = useAuthStore((s) => s.planType);
-
 	const passStatus = useAuthStore((s) => s.passStatus);
-
 	const monthlyTokenAllowance = useAuthStore((s) => s.monthlyTokenAllowance);
-
 	const tokensUsedThisMonth = useAuthStore((s) => s.tokensUsedThisMonth);
 	const isHydrated = useAuthStore((s) => s.isHydrated);
 
-	const hasProAccess = planType === 'pro' && passStatus === 'active';
-
-	const displayedAllowance = hasProAccess ? monthlyTokenAllowance : 1_000;
-
-	const remainingTokens = Math.max(0, displayedAllowance - tokensUsedThisMonth);
+	const remainingTokens = Math.max(
+		0,
+		monthlyTokenAllowance - tokensUsedThisMonth,
+	);
 
 	return (
 		<DashboardShell title="Overview">
@@ -76,13 +72,15 @@ export default function DashboardPage() {
 						<CardHeader className="pb-2">
 							<CardDescription>Monthly Tokens Remaining</CardDescription>
 							<CardTitle className="text-xl">
-								{isHydrated ? formatTokens(remainingTokens) : '1,000'}
+								{isHydrated
+									? formatTokens(remainingTokens)
+									: formatTokens(monthlyTokenAllowance)}
 							</CardTitle>
 						</CardHeader>
 						<CardContent className="text-xs text-muted-foreground">
 							{isHydrated
-								? `${formatTokens(tokensUsedThisMonth)} / ${formatTokens(displayedAllowance)} used`
-								: '0 / 1,000 used'}
+								? `${formatTokens(tokensUsedThisMonth)} / ${formatTokens(monthlyTokenAllowance)} used`
+								: `0 / ${formatTokens(monthlyTokenAllowance)} used`}
 						</CardContent>
 					</Card>
 				</div>
