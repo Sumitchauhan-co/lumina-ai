@@ -22,8 +22,11 @@ export function Navbar() {
 		<header className="sticky top-0 z-40 w-full border-b border-border/80 bg-background/85 backdrop-blur-md">
 			<div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
 				{/* Leftmost: Brand Logo */}
-				<Link href="/">
-					<Lumina/>
+				<Link
+					href="/"
+					aria-label="Lumina Home"
+				>
+					<Lumina aria-hidden="true" />
 				</Link>
 
 				{/* Center: Desktop Nav Links */}

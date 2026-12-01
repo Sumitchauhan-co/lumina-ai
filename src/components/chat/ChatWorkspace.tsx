@@ -139,23 +139,21 @@ const readFileAsDataUrl = (file: File, mimeType?: string) =>
 							)
 						: reader.result,
 				);
-			}
-			else reject(new Error(`Could not read ${file.name}.`));
+			} else reject(new Error(`Could not read ${file.name}.`));
 		};
 		reader.onerror = () =>
 			reject(reader.error ?? new Error(`Could not read ${file.name}.`));
 		reader.readAsDataURL(file);
 	});
 
-const serializeAttachment = async (file: File): Promise<ChatAttachmentInput> => {
+const serializeAttachment = async (
+	file: File,
+): Promise<ChatAttachmentInput> => {
 	const extension = file.name.includes('.')
 		? file.name.slice(file.name.lastIndexOf('.')).toLowerCase()
 		: '';
 
-	if (
-		file.type === 'application/pdf' ||
-		(!file.type && extension === '.pdf')
-	) {
+	if (file.type === 'application/pdf' || (!file.type && extension === '.pdf')) {
 		return {
 			type: 'pdf',
 			filename: file.name,
@@ -286,14 +284,11 @@ export default function ChatWorkspace() {
 
 	const loadConversationList = useCallback(
 		async (activeId: string | null = null) => {
-			const response =
-				await api.get<ApiEnvelope<ConversationPage>>(
-					'/api/conversations?offset=0',
-				);
+			const response = await api.get<ApiEnvelope<ConversationPage>>(
+				'/api/conversations?offset=0',
+			);
 			const page = response.data.data;
-			const items = Array.isArray(page.conversations)
-				? page.conversations
-				: [];
+			const items = Array.isArray(page.conversations) ? page.conversations : [];
 			updateHistory(items, activeId);
 			setHasMoreConversations(page.hasMore);
 			loadedConversationIds.current = new Set(
@@ -324,10 +319,7 @@ export default function ChatWorkspace() {
 			const newConversations = page.conversations.filter(
 				({ id }) => !existingIds.has(id),
 			);
-			const nextConversations = [
-				...currentConversations,
-				...newConversations,
-			];
+			const nextConversations = [...currentConversations, ...newConversations];
 			updateHistory(nextConversations, currentChatId);
 			setHasMoreConversations(page.hasMore);
 			conversationOffset.current = page.nextOffset;
