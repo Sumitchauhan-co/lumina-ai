@@ -1,6 +1,7 @@
 'use client';
 
 import { deleteToken, getToken, onMessage } from 'firebase/messaging';
+import { useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -20,6 +21,18 @@ export function usePushNotifications() {
 	const [enabled, setEnabled] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
 	const unsubscribeMessageRef = useRef<(() => void) | null>(null);
+	const { mutateAsync: saveSubscription } = useMutation({
+		mutationFn: async (token: string) => {
+			await api.post('/api/notifications/subscription', { token });
+		},
+	});
+	const { mutateAsync: removeSubscription } = useMutation({
+		mutationFn: async (token: string) => {
+			await api.delete('/api/notifications/subscription', {
+				data: { token },
+			});
+		},
+	});
 
 	const configureNotifications = useCallback(
 		async (requestPermission: boolean) => {
@@ -72,7 +85,7 @@ export function usePushNotifications() {
 				});
 				if (!token) throw new Error('Firebase did not issue a push token.');
 
-				await api.post('/api/notifications/subscription', { token });
+				await saveSubscription(token);
 				unsubscribeMessageRef.current?.();
 				unsubscribeMessageRef.current = onMessage(messaging, (payload) => {
 					const title = payload.data?.title || 'Lumina AI';
@@ -107,7 +120,7 @@ export function usePushNotifications() {
 				setIsLoading(false);
 			}
 		},
-		[],
+		[saveSubscription],
 	);
 
 	useEffect(() => {
@@ -149,9 +162,7 @@ export function usePushNotifications() {
 				serviceWorkerRegistration: registration,
 			});
 			if (token) {
-				await api.delete('/api/notifications/subscription', {
-					data: { token },
-				});
+				await removeSubscription(token);
 			}
 			await deleteToken(messaging);
 			unsubscribeMessageRef.current?.();
@@ -163,7 +174,7 @@ export function usePushNotifications() {
 		} finally {
 			setIsLoading(false);
 		}
-	}, []);
+	}, [removeSubscription]);
 
 	return { enabled, isLoading, enable, disable };
 }

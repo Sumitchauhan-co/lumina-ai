@@ -23,12 +23,12 @@ export default async function proxy(request: NextRequest) {
 	}
 
 	if (isAuthPage) {
-		return NextResponse.redirect(new URL('/', request.url));
+		return NextResponse.redirect(new URL('/home', request.url));
 	}
 
 	return NextResponse.next();
 }
 
 export const config = {
-	matcher: ['/sign-in', '/sign-up', '/', '/dashboard'],
+	matcher: ['/sign-in', '/sign-up', '/dashboard/:path*', '/home'],
 };

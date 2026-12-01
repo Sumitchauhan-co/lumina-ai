@@ -1,20 +1,11 @@
 'use client';
 
-import axios from 'axios';
 import { ArrowRight, Info, Loader2, Lock, Mail } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import Lumina from '@/components/icon';
 import { useForm } from 'react-hook-form';
-import {
-	type SubscriptionDetails,
-	type UserProfile,
-	useAuthStore,
-} from '@/store/store';
-import api from '@/utils/api';
-
-type AuthUser = UserProfile & SubscriptionDetails;
+import { useSignin } from '@/features/auth/hooks/auth';
 type OAuthProvider = 'github' | 'google';
 
 interface SignInFormValues {
@@ -36,10 +27,7 @@ export default function SignIn() {
 		defaultValues: { email: '', password: '' },
 	});
 
-	const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
-	const setSubscriptionDetails = useAuthStore(
-		(state) => state.setSubscriptionDetails,
-	);
+	const signin = useSignin();
 
 	useEffect(() => {
 		try {
@@ -61,29 +49,11 @@ export default function SignIn() {
 		}
 	};
 
-	const handleSignIn = async ({ email, password }: SignInFormValues) => {
-		try {
-			const response = await api.post<{
-				data: { accessToken: string; user: AuthUser };
-			}>('/api/auth/signin', { email, password });
-			const { accessToken, user } = response.data.data;
-
-			setAuthenticated(true, accessToken, user);
-			setSubscriptionDetails({
-				planType: user.planType ?? 'free',
-				passStatus: user.passStatus ?? 'inactive',
-				monthlyTokenAllowance: user.monthlyTokenAllowance,
-				tokensUsedThisMonth: user.tokensUsedThisMonth,
-			});
-			router.replace('/');
-		} catch (error) {
-			toast.error(
-				axios.isAxiosError<{ message?: string }>(error)
-					? (error.response?.data?.message ??
-							'Unable to sign in. Please try again.')
-					: 'Unable to sign in. Please try again.',
-			);
-		}
+	const handleSignIn = ({ email, password }: SignInFormValues) => {
+		signin.mutate(
+			{ email, password },
+			{ onSuccess: () => router.replace('/home') },
+		);
 	};
 
 	return (
@@ -285,10 +255,10 @@ export default function SignIn() {
 
 					<button
 						type="submit"
-						disabled={isSubmitting}
+						disabled={isSubmitting || signin.isPending}
 						className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50 sm:text-sm"
 					>
-						{isSubmitting ? (
+						{isSubmitting || signin.isPending ? (
 							<Loader2 className="h-4 w-4 animate-spin" />
 						) : (
 							<>

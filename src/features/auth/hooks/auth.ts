@@ -28,7 +28,8 @@ export const authKeys = {
 };
 
 export function useUser() {
-	const { clearAuth, setAuthenticated, setSubscriptionDetails } = useAuthStore();
+	const { clearAuth, setAuthenticated, setSubscriptionDetails } =
+		useAuthStore();
 
 	return useQuery<User | null>({
 		queryKey: authKeys.user,
@@ -80,6 +81,9 @@ export function useUserProfile(userId?: string) {
 export function useSignin() {
 	const queryClient = useQueryClient();
 	const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
+	const setSubscriptionDetails = useAuthStore(
+		(state) => state.setSubscriptionDetails,
+	);
 	const router = useRouter();
 
 	return useMutation({
@@ -107,6 +111,7 @@ export function useSignin() {
 			const toastId = res.toastId;
 
 			setAuthenticated(true, accessToken, user);
+			setSubscriptionDetails(user);
 			queryClient.setQueryData(authKeys.user, user);
 
 			const userFirstName = user.firstName || 'User';
@@ -117,7 +122,7 @@ export function useSignin() {
 				duration: 10000,
 				action: {
 					label: 'Go to Workspace',
-					onClick: () => router.push('/'),
+					onClick: () => router.push('/home'),
 				},
 			});
 		},
@@ -135,9 +140,8 @@ export function useCompleteSocialSignin() {
 
 	return useMutation({
 		mutationFn: async () => {
-			const response = await api.post<ApiEnvelope<AuthResponse>>(
-				'/api/auth/refresh',
-			);
+			const response =
+				await api.post<ApiEnvelope<AuthResponse>>('/api/auth/refresh');
 
 			return response.data.data;
 		},
@@ -145,7 +149,7 @@ export function useCompleteSocialSignin() {
 			setAuthenticated(true, accessToken, user);
 			setSubscriptionDetails(user);
 			queryClient.setQueryData(authKeys.user, user);
-			router.replace('/');
+			router.replace('/home');
 		},
 		onError: () => {
 			clearAuth();
@@ -196,7 +200,7 @@ export function useSignup() {
 				duration: 10000,
 				action: {
 					label: 'Go to Workspace',
-					onClick: () => router.push('/'),
+					onClick: () => router.push('/home'),
 				},
 			});
 		},
@@ -245,6 +249,11 @@ export function useSignout() {
 				},
 			});
 		},
+		onError: () => {
+			clearAuth();
+			queryClient.setQueryData(authKeys.user, null);
+			queryClient.removeQueries();
+		},
 	});
 }
 
@@ -252,11 +261,11 @@ export function useForgotPassword() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: async (data: Record<string, string>) => {
+		mutationFn: async (data: { email: string }) => {
 			const toastId = toast.loading('Sending reset link...');
 
 			try {
-				await api.post('/api/auth/forgot-password', data);
+				await api.post('/api/auth/forgotPassword', data);
 				return { toastId };
 			} catch (error) {
 				let errorMessage = 'Failed to send email. Please try again later.';
@@ -291,11 +300,21 @@ export function useResetPassword() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: async (data: Record<string, string>) => {
+		mutationFn: async (data: {
+			token: string;
+			newPassword: string;
+			confirmPassword: string;
+		}) => {
 			const toastId = toast.loading('Updating password...');
 
 			try {
-				await api.post(`/api/auth/reset-password?token=${data.token}`, data);
+				await api.post(
+					`/api/auth/resetPassword?token=${encodeURIComponent(data.token)}`,
+					{
+						newPassword: data.newPassword,
+						confirmPassword: data.confirmPassword,
+					},
+				);
 				return { toastId };
 			} catch (error) {
 				let errorMessage = 'Failed to update. Please try again.';

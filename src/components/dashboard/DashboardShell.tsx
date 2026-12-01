@@ -68,7 +68,7 @@ export function DashboardShell({
 	const handleSelectTab = useCallback(
 		(tab: DashboardTab) => {
 			if (tab === 'chat' && !chatComponent) {
-				router.push('/');
+				router.push('/home');
 				return;
 			}
 

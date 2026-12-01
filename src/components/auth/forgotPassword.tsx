@@ -13,7 +13,7 @@ import Link from 'next/link';
 import Lumina from '@/components/icon';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import api from '@/utils/api';
+import { useForgotPassword } from '@/features/auth/hooks/auth';
 
 interface ForgotPasswordProps {
 	onSubmit?: (email: string) => Promise<void> | void;
@@ -26,6 +26,7 @@ interface ForgotPasswordFormValues {
 export default function ForgotPassword({ onSubmit }: ForgotPasswordProps) {
 	const [submittedEmail, setSubmittedEmail] = useState('');
 	const [submitted, setSubmitted] = useState(false);
+	const forgotPassword = useForgotPassword();
 	const {
 		register,
 		handleSubmit,
@@ -37,11 +38,22 @@ export default function ForgotPassword({ onSubmit }: ForgotPasswordProps) {
 	const submitForgotPassword = async ({
 		email,
 	}: ForgotPasswordFormValues) => {
+		if (!onSubmit) {
+			forgotPassword.mutate(
+				{ email },
+				{
+					onSuccess: () => {
+						setSubmittedEmail(email);
+						setSubmitted(true);
+					},
+				},
+			);
+			return;
+		}
+
 		try {
 			if (onSubmit) {
 				await onSubmit(email);
-			} else {
-				await api.post('/api/auth/forgotPassword', { email });
 			}
 			setSubmittedEmail(email);
 			setSubmitted(true);
@@ -144,7 +156,7 @@ export default function ForgotPassword({ onSubmit }: ForgotPasswordProps) {
 
 						<button
 							type="submit"
-							disabled={isSubmitting}
+							disabled={isSubmitting || forgotPassword.isPending}
 							className="w-full flex items-center justify-center gap-2 mt-2 py-2.5 px-4 rounded-xl bg-[#2563EB] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 disabled:opacity-50 cursor-pointer"
 						>
 							{isSubmitting ? (

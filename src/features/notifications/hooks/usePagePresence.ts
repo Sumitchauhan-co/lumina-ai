@@ -1,5 +1,6 @@
 'use client';
 
+import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { getAccessToken, useAuthStore } from '@/store/store';
 import api from '@/utils/api';
@@ -9,10 +10,20 @@ interface PresenceScope {
 	conversationId: string | null;
 }
 
+interface PresenceUpdate extends PresenceScope {
+	tabId: string;
+	active: boolean;
+}
+
 export function usePagePresence(page: string, conversationId: string | null) {
 	const userId = useAuthStore((state) => state.user?.id);
 	const scopeRef = useRef<PresenceScope>({ page, conversationId });
 	const syncPresenceRef = useRef<(() => void) | null>(null);
+	const { mutateAsync: updatePresence } = useMutation({
+		mutationFn: async (payload: PresenceUpdate) => {
+			await api.post('/api/presence', payload);
+		},
+	});
 
 	useEffect(() => {
 		if (!userId) return;
@@ -51,7 +62,7 @@ export function usePagePresence(page: string, conversationId: string | null) {
 			}
 
 			requestQueue = requestQueue
-				.then(() => api.post('/api/presence', payload))
+				.then(() => updatePresence(payload))
 				.then(() => undefined)
 				.catch((error: unknown) => {
 					console.warn('Unable to update page presence.', error);
@@ -98,7 +109,7 @@ export function usePagePresence(page: string, conversationId: string | null) {
 			syncPresenceRef.current = null;
 			sendPresence(false);
 		};
-	}, [userId]);
+	}, [updatePresence, userId]);
 
 	useEffect(() => {
 		scopeRef.current = { page, conversationId };

@@ -9,6 +9,7 @@ import QueryProvider from '@/components/providers/queryProvider';
 import { Toaster } from '@/components/ui/sonner';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
+import { siteUrl } from '@/lib/seo';
 
 const jakartaSans = Plus_Jakarta_Sans({
 	variable: '--font-jakarta',
@@ -33,8 +34,43 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-	title: 'Lumina AI - Workspace',
-	description: 'Next-generation multi-model AI assistant workspace',
+	metadataBase: siteUrl,
+	title: {
+		default: 'Lumina AI - Workspace',
+		template: '%s | Lumina AI',
+	},
+	description:
+		'Chat with leading AI models, run Python in a browser sandbox, explore prompt starters, and track your workspace usage with Lumina AI.',
+	keywords: [
+		'Lumina AI',
+		'multi-model AI chat',
+		'AI workspace',
+		'Python code sandbox',
+		'prompt starters',
+		'AI usage analytics',
+	],
+	openGraph: {
+		type: 'website',
+		siteName: 'Lumina AI',
+		title: 'Lumina AI - Workspace',
+		description:
+			'One workspace for multi-model AI chat, browser-based Python, prompt starters, and usage insights.',
+		images: [
+			{
+				url: '/opengraph-image',
+				width: 1200,
+				height: 630,
+				alt: 'Lumina AI workspace',
+			},
+		],
+	},
+	twitter: {
+		card: 'summary_large_image',
+		title: 'Lumina AI - Workspace',
+		description:
+			'One workspace for multi-model AI chat, browser-based Python, prompt starters, and usage insights.',
+		images: ['/opengraph-image'],
+	},
 	manifest: '/manifest.json',
 	appleWebApp: {
 		capable: true,

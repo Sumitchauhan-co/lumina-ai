@@ -12,8 +12,8 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useSignout } from '@/features/auth/hooks/auth';
 import { useAuthStore } from '@/store/store';
-import api from '@/utils/api';
 
 export interface ProfileMenuAction {
 	id: string;
@@ -39,10 +39,9 @@ export function UserProfileDropdown({
 	const user = useAuthStore((s) => s.user);
 	const isHydrated = useAuthStore((s) => s.isHydrated);
 	const planType = useAuthStore((s) => s.planType);
-	const clearAuth = useAuthStore((s) => s.clearAuth);
 
-	const [isSigningOut, setIsSigningOut] = useState(false);
 	const [isMobileViewport, setIsMobileViewport] = useState(false);
+	const signout = useSignout();
 
 	useEffect(() => {
 		const mediaQuery = window.matchMedia('(max-width: 1023px)');
@@ -66,26 +65,19 @@ export function UserProfileDropdown({
 			.join('')
 			.toUpperCase() || 'U';
 
-	const handleSignout = async () => {
-		if (isSigningOut) return;
-		setIsSigningOut(true);
-		try {
-			await api.post('/api/auth/signout');
-		} catch {
-			// Clear local session even if the signout endpoint fails
-		} finally {
-			clearAuth();
-			setIsSigningOut(false);
-			onAfterNavigate?.();
-			router.push('/sign-in');
-		}
-	};
+	const handleSignout = () =>
+		signout.mutate(undefined, {
+			onSettled: () => {
+				onAfterNavigate?.();
+				router.push('/sign-in');
+			},
+		});
 
 	return (
 		<div className={containerClassName}>
 			<DropdownMenu>
 				<DropdownMenuTrigger
-					disabled={isSigningOut}
+					disabled={signout.isPending}
 					render={
 						<button
 							type="button"
@@ -102,7 +94,7 @@ export function UserProfileDropdown({
 				>
 					<div className="flex min-w-0 items-center gap-3 overflow-hidden">
 						<div className="relative flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-indigo-500 to-purple-600 text-xs font-bold text-white ring-2 ring-indigo-500/30">
-							{isSigningOut ? (
+							{signout.isPending ? (
 								<Loader2 className="h-3.5 w-3.5 animate-spin" />
 							) : (
 								userInitials
@@ -171,12 +163,12 @@ export function UserProfileDropdown({
 
 					{user ? (
 						<DropdownMenuItem
-							disabled={isSigningOut}
+							disabled={signout.isPending}
 							onClick={() => void handleSignout()}
 							className="cursor-pointer gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-destructive transition-colors focus:bg-destructive/10 focus:text-destructive dark:focus:bg-destructive/20"
 						>
 							<LogOut className="h-3.5 w-3.5" />
-							<span>{isSigningOut ? 'Signing out...' : 'Sign out'}</span>
+							<span>{signout.isPending ? 'Signing out...' : 'Sign out'}</span>
 						</DropdownMenuItem>
 					) : (
 						<DropdownMenuItem

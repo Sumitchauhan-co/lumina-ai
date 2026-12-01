@@ -12,15 +12,18 @@ import {
 	CardHeader,
 	CardTitle,
 } from '@/components/ui/card';
+import {
+	useCancelBillingSubscription,
+	useCreateBillingCheckout,
+	useVerifyBillingPayment,
+} from '@/features/dashboard/hooks/useBillingMutations';
 import { useDashboardBilling } from '@/features/dashboard/hooks/useDashboardBilling';
 import { useAuthStore } from '@/store/store';
-import api from '@/utils/api';
 import { PlanComparisonCards } from './Card';
 import { SubscriptionDetails } from './SubscriptionDetails';
 import {
 	type BillingPageClientProps,
 	type BillingStatusResponse,
-	type CheckoutSessionResponse,
 	type NormalizedBillingState,
 	type PassStatus,
 	type PlanType,
@@ -122,6 +125,9 @@ function normalizeBillingPayload(
 
 export function BillingPage({ className }: BillingPageClientProps) {
 	const { refreshBilling } = useDashboardBilling({ autoLoad: false });
+	const createBillingCheckout = useCreateBillingCheckout();
+	const verifyBillingPayment = useVerifyBillingPayment();
+	const cancelBillingSubscription = useCancelBillingSubscription();
 	const user = useAuthStore((s) => s.user);
 	const planType = useAuthStore((s) => s.planType);
 	const passStatus = useAuthStore((s) => s.passStatus);
@@ -199,16 +205,12 @@ export function BillingPage({ className }: BillingPageClientProps) {
 			await ensureRazorpayCheckout();
 			if (!window.Razorpay)
 				throw new Error('Razorpay Checkout is unavailable. Please try again.');
-			const checkoutRes = await api.post<
-				CheckoutSessionResponse & {
-					data?: CheckoutSessionResponse;
-				}
-			>('/api/billing/checkout', {
+			const checkoutRes = await createBillingCheckout.mutateAsync({
 				planType: 'pro',
 				customerNotify: true,
 			});
 
-			const session = checkoutRes.data.data ?? checkoutRes.data;
+			const session = checkoutRes.data ?? checkoutRes;
 			console.info('[billing] Checkout session created', {
 				subscriptionId: session.razorpaySubscriptionId,
 				localSubscriptionId: session.subscriptionId,
@@ -245,13 +247,11 @@ export function BillingPage({ className }: BillingPageClientProps) {
 						signaturePresent: Boolean(paymentResp.razorpay_signature),
 					});
 					try {
-						const verifyResponse = await api.post(
-							'/api/billing/verify',
-							paymentResp,
-						);
+						const verifyResponse =
+							await verifyBillingPayment.mutateAsync(paymentResp);
 						console.info(
 							'[billing] Payment verification response',
-							verifyResponse.data,
+							verifyResponse,
 						);
 						showToast(
 							'Payment verified! Updating your subscription and monthly token allowance.',
@@ -315,7 +315,7 @@ export function BillingPage({ className }: BillingPageClientProps) {
 		setIsCancelling(true);
 
 		try {
-			await api.post('/api/billing/cancel', {
+			await cancelBillingSubscription.mutateAsync({
 				subscriptionId: billing.subscription.id,
 				cancelAtCycleEnd,
 			});

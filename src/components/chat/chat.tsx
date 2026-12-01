@@ -453,7 +453,9 @@ function CodeRunnerDrawer({
 					sandbox="allow-scripts"
 					title="Sandboxed code preview"
 					onError={() => {
-						setLogs([{ level: 'error', text: 'The sandbox could not be loaded.' }]);
+						setLogs([
+							{ level: 'error', text: 'The sandbox could not be loaded.' },
+						]);
 						setIsRunning(false);
 					}}
 					className="mt-2.5 h-40 w-full rounded-lg border border-zinc-800 bg-zinc-950"
@@ -791,19 +793,19 @@ export default function Chat({
 											<button
 												type="button"
 												onClick={() => void handleCopy(msg.content, msg.id)}
-												className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs transition hover:bg-muted hover:text-white dark:bg-zinc-900 dark:hover:bg-zinc-800"
+												className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:bg-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
 												title="Copy AI Message"
 											>
 												{copiedId === msg.id ? (
 													<>
-														<Check className="h-3.5 w-3.5 text-foreground dark:text-zinc-300" />
-														<span className="text-foreground dark:text-zinc-300">
+														<Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+														<span className="text-foreground dark:text-zinc-200">
 															Copied
 														</span>
 													</>
 												) : (
 													<>
-														<Copy className="h-3.5 w-3.5 text-muted-foreground" />
+														<Copy className="h-3.5 w-3.5" />
 														<span>Copy</span>
 													</>
 												)}

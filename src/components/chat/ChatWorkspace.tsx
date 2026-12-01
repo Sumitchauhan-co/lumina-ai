@@ -12,13 +12,15 @@ import {
 	type SyntheticEvent,
 } from 'react';
 import { toast } from 'sonner';
-import Chat from '@/components/chat/chat';
+import Chat from '@/components/chat/Chat';
 import Sidebar from '@/components/chat/ChatSidebar';
 import PromptInput, { type LLMModel } from '@/components/chat/PromptInput';
 import { ModeToggle } from '@/components/mode-toggle';
 import {
+	useDeleteConversation,
 	ChatRequestError,
 	useEditChatMessage,
+	useRenameConversation,
 	useSendChatMessage,
 } from '@/features/chat/hooks/chat';
 import { usePagePresence } from '@/features/notifications/hooks/usePagePresence';
@@ -245,6 +247,8 @@ export default function ChatWorkspace() {
 	const [editTitle, setEditTitle] = useState('');
 	const sendChatMessage = useSendChatMessage();
 	const editChatMessage = useEditChatMessage();
+	const deleteConversation = useDeleteConversation();
+	const renameConversation = useRenameConversation();
 	const messagesEndRef = useRef<HTMLDivElement | null>(null);
 	const activeRequest = useRef<AbortController | null>(null);
 	const conversationsRef = useRef<ConversationRecord[]>([]);
@@ -666,7 +670,7 @@ export default function ChatWorkspace() {
 	const handleDeleteChat = async (event: React.MouseEvent, chatId: string) => {
 		event.stopPropagation();
 		try {
-			await api.delete(`/api/conversations/${chatId}`);
+			await deleteConversation.mutateAsync(chatId);
 			const items = conversations.filter(
 				(conversation) => conversation.id !== chatId,
 			);
@@ -707,7 +711,7 @@ export default function ChatWorkspace() {
 		const title = editTitle.trim();
 		if (!title) return;
 		try {
-			await api.patch(`/api/conversations/${chatId}`, { title });
+			await renameConversation.mutateAsync({ conversationId: chatId, title });
 			const items = conversations.map((conversation) =>
 				conversation.id === chatId ? { ...conversation, title } : conversation,
 			);

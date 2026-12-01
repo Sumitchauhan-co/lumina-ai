@@ -1,8 +1,6 @@
 'use client';
 
-import axios from 'axios';
 import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,17 +13,13 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useAuthStore } from '@/store/store';
-import api from '@/utils/api';
+import { useDeleteAccount } from '@/features/dashboard/hooks/dashboard';
 import { toast } from 'sonner';
 
 export function DeleteAccountCard() {
-	const router = useRouter();
-	const clearAuth = useAuthStore((s) => s.clearAuth);
-
 	const [isConfirming, setIsConfirming] = useState(false);
 	const [confirmText, setConfirmText] = useState('');
-	const [isDeleting, setIsDeleting] = useState(false);
+	const { deleteAccount, isDeleting } = useDeleteAccount();
 
 	const canConfirmDelete = confirmText.trim() === 'DELETE';
 
@@ -33,24 +27,8 @@ export function DeleteAccountCard() {
 		e.preventDefault();
 		if (!canConfirmDelete || isDeleting) return;
 
-		setIsDeleting(true);
-
-		try {
-			await api.delete('/api/user/account');
-			clearAuth();
-			router.push('/sign-in');
-		} catch (err) {
-			const message = axios.isAxiosError<{ message?: string; error?: string }>(
-				err,
-			)
-				? err.response?.data?.message ||
-					err.response?.data?.error ||
-					'Failed to delete account. Please try again.'
-				: 'Failed to delete account. Please try again.';
-			toast.error(message);
-		} finally {
-			setIsDeleting(false);
-		}
+		const result = await deleteAccount();
+		if (!result.ok) toast.error(result.error);
 	};
 
 	return (

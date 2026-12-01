@@ -3,17 +3,8 @@
 import { Mail, Lock, User, ArrowRight, Info, Loader2 } from 'lucide-react';
 import Lumina from '@/components/icon';
 import { useRouter } from 'next/navigation';
-import api from '@/utils/api';
 import { useForm } from 'react-hook-form';
-import {
-	type SubscriptionDetails,
-	type UserProfile,
-	useAuthStore,
-} from '@/store/store';
-import axios from 'axios';
-import { toast } from 'sonner';
-
-type AuthUser = UserProfile & SubscriptionDetails;
+import { useSignup } from '@/features/auth/hooks/auth';
 
 interface SignUpFormValues {
 	name: string;
@@ -30,41 +21,22 @@ export default function SignUp() {
 	} = useForm<SignUpFormValues>({
 		defaultValues: { name: '', email: '', password: '' },
 	});
-	const setAuthenticated = useAuthStore((state) => state.setAuthenticated);
-	const setSubscriptionDetails = useAuthStore(
-		(state) => state.setSubscriptionDetails,
-	);
+	const signup = useSignup();
 
-	const handleSignUp = async ({ name, email, password }: SignUpFormValues) => {
+	const handleSignUp = ({ name, email, password }: SignUpFormValues) => {
 		const [firstName, ...lastNameParts] = name.trim().split(/\s+/);
 
-		try {
-			const response = await api.post<{
-				data: { accessToken: string; user: AuthUser };
-			}>('/api/auth/signup', {
-				firstName,
-				lastName: lastNameParts.join(' ') || undefined,
+		signup.mutate(
+			{
+				firstName: firstName ?? '',
+				...(lastNameParts.length
+					? { lastName: lastNameParts.join(' ') }
+					: {}),
 				email,
 				password,
-			});
-			const { accessToken, user } = response.data.data;
-
-			setAuthenticated(true, accessToken, user);
-			setSubscriptionDetails({
-				planType: user.planType ?? 'free',
-				passStatus: user.passStatus ?? 'inactive',
-				monthlyTokenAllowance: user.monthlyTokenAllowance,
-				tokensUsedThisMonth: user.tokensUsedThisMonth,
-			});
-			router.replace('/');
-		} catch (error) {
-			toast.error(
-				axios.isAxiosError<{ message?: string }>(error)
-					? (error.response?.data?.message ??
-							'Unable to create your account. Please try again.')
-					: 'Unable to create your account. Please try again.',
-			);
-		}
+			},
+			{ onSuccess: () => router.replace('/home') },
+		);
 	};
 
 	return (
@@ -160,9 +132,7 @@ export default function SignUp() {
 								id="signup-name"
 								type="text"
 								aria-invalid={Boolean(errors.name)}
-								aria-describedby={
-									errors.name ? 'signup-name-error' : undefined
-								}
+								aria-describedby={errors.name ? 'signup-name-error' : undefined}
 								{...register('name', {
 									required: 'Full name is required.',
 									validate: (value) =>
@@ -288,10 +258,10 @@ export default function SignUp() {
 
 					<button
 						type="submit"
-						disabled={isSubmitting}
+						disabled={isSubmitting || signup.isPending}
 						className="w-full flex items-center justify-center gap-2 mt-2 py-2.5 px-4 rounded-xl bg-[#2563EB] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 disabled:opacity-50"
 					>
-						{isSubmitting ? (
+						{isSubmitting || signup.isPending ? (
 							<Loader2 className="h-4 w-4 animate-spin" />
 						) : (
 							<>

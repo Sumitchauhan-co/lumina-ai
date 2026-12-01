@@ -47,7 +47,7 @@ export default function DashboardPage() {
 						</p>
 					</div>
 					<Button
-						onClick={() => router.push('/')}
+						onClick={() => router.push('/home')}
 						className="inline-flex cursor-pointer items-center gap-2 bg-linear-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/20 transition-all duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98]"
 					>
 						<MessageSquare className="h-4 w-4" />

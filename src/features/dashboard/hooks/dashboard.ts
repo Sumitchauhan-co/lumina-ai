@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { deleteUserAccountAction, updateUserProfileAction } from '../actions';
 import { useAuthStore } from '@/store/store';
 
@@ -65,31 +66,39 @@ export function useDeleteAccount(redirectTo = '/sign-in') {
 	const router = useRouter();
 	const clearAuth = useAuthStore((s) => s.clearAuth);
 
-	const [isDeleting, setIsDeleting] = useState(false);
-
-	const deleteAccount = useCallback(async () => {
-		setIsDeleting(true);
-
-		try {
+	const {
+		mutateAsync: runDeleteMutation,
+		isPending: isDeleting,
+	} = useMutation({
+		mutationFn: async () => {
 			const result = await deleteUserAccountAction();
-
 			if (!result.ok) {
-				const errMsg =
-					result.error ?? 'Failed to delete account. Please try again.';
-				return { ok: false as const, error: errMsg };
+				throw new Error(
+					result.error ?? 'Failed to delete account. Please try again.',
+				);
 			}
-
+		},
+		onSuccess: () => {
 			clearAuth();
 			router.push(redirectTo);
 			router.refresh();
+		},
+	});
+
+	const deleteAccount = useCallback(async () => {
+		try {
+			await runDeleteMutation();
 			return { ok: true as const };
-		} catch {
-			const errMsg = 'Failed to delete account. Please try again.';
-			return { ok: false as const, error: errMsg };
-		} finally {
-			setIsDeleting(false);
+		} catch (error) {
+			return {
+				ok: false as const,
+				error:
+					error instanceof Error
+						? error.message
+						: 'Failed to delete account. Please try again.',
+			};
 		}
-	}, [clearAuth, redirectTo, router]);
+	}, [runDeleteMutation]);
 
 	return {
 		deleteAccount,
