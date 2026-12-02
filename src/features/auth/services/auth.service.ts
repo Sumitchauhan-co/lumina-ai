@@ -1,5 +1,9 @@
 import { getDb } from '@/db';
-import { userPublicColumns, usersTable } from '@/db/auth.schema';
+import {
+	lifetimeTokenGrantsTable,
+	userPublicColumns,
+	usersTable,
+} from '@/db/auth.schema';
 import ApiError from '@/utils/apiError';
 import { and, eq, gt, or, sql } from 'drizzle-orm';
 import nodemailer from 'nodemailer';
@@ -10,6 +14,7 @@ import {
 	generateHashPassword,
 	generateRefreshToken,
 	generateToken,
+	hashLifetimeTokenGrantIdentity,
 	hashRefreshToken,
 	verifyRefreshToken,
 } from '@/utils/token';
@@ -52,8 +57,8 @@ async function checkAndResetUserQuotas(
 	// Use a typed partial record object instead of `any` and `let`
 	const updateFields: Partial<typeof usersTable.$inferInsert> = {};
 
-	// Reset monthly counters if 30+ days have passed
-	if (diffDaysMonthly >= 30) {
+	// Free token grants are lifetime; only Pro usage resets each billing month.
+	if (user.planType === 'pro' && diffDaysMonthly >= 30) {
 		updateFields.tokensUsedThisMonth = 0;
 		updateFields.lastMonthlyReset = now;
 	}
@@ -84,11 +89,12 @@ export const signupService = async ({
 	password: string;
 }) => {
 	const db = getDb();
+	const normalizedEmail = email.trim().toLowerCase();
 
 	const existingUser = await db
 		.select()
 		.from(usersTable)
-		.where(eq(usersTable.email, email));
+		.where(sql`LOWER(${usersTable.email}) = ${normalizedEmail}`);
 
 	if (existingUser.length > 0) {
 		throw ApiError.conflict(
@@ -99,17 +105,32 @@ export const signupService = async ({
 	const hashedPassword = await generateHashPassword(password);
 
 	return await db.transaction(async (tx) => {
+		const emailHash = hashLifetimeTokenGrantIdentity(normalizedEmail);
+		await tx
+			.insert(lifetimeTokenGrantsTable)
+			.values({ emailHash })
+			.onConflictDoNothing();
+		const [grant] = await tx
+			.select({ tokensUsed: lifetimeTokenGrantsTable.tokensUsed })
+			.from(lifetimeTokenGrantsTable)
+			.where(eq(lifetimeTokenGrantsTable.emailHash, emailHash))
+			.limit(1);
+		if (!grant) {
+			throw ApiError.internal('Unable to initialize the free token grant');
+		}
+
 		const [user] = await tx
 			.insert(usersTable)
 			.values({
 				firstName,
 				lastName,
 				role,
-				email,
+				email: normalizedEmail,
 				password: hashedPassword,
 				planType: 'free',
 				passStatus: 'inactive',
-				monthlyTokenAllowance: 1000,
+				monthlyTokenAllowance: 1_000,
+				freeTokensUsed: grant.tokensUsed,
 			})
 			.returning(userPublicColumns);
 

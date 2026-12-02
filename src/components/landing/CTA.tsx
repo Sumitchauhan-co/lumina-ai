@@ -23,9 +23,9 @@ export function CTA() {
 				<p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
 					Jump in with{' '}
 					<span className="font-semibold text-blue-600 dark:text-blue-400">
-						500
+						1,000
 					</span>{' '}
-					free tokens every month to try supported models—including GPT-4o Mini,
+					lifetime free tokens to try supported models—including GPT-4o Mini,
 					GPT-4o, Claude Haiku 4.5, and Gemini 2.5 Flash—and open your workspace
 					whenever you are ready.
 				</p>

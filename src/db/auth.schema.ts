@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
 	boolean,
 	integer,
@@ -8,6 +9,7 @@ import {
 	uuid,
 	varchar,
 } from 'drizzle-orm/pg-core';
+import { FREE_LIFETIME_TOKEN_ALLOWANCE } from '@/config/billing';
 
 // ==================== ENUMS ====================
 export const userRoleEnum = pgEnum('user_role', ['user', 'admin', 'guest']);
@@ -68,9 +70,10 @@ export const usersTable = pgTable('users', {
 
 	// ================= TOKEN USAGE ============================
 	monthlyTokenAllowance: integer('monthly_token_allowance')
-		.default(500)
+		.default(FREE_LIFETIME_TOKEN_ALLOWANCE)
 		.notNull(),
 	tokensUsedThisMonth: integer('tokens_used_this_month').default(0).notNull(),
+	freeTokensUsed: integer('free_tokens_used').default(0).notNull(),
 
 	lastMonthlyReset: timestamp('last_monthly_reset', { withTimezone: true })
 		.defaultNow()
@@ -85,6 +88,18 @@ export const usersTable = pgTable('users', {
 	),
 });
 
+export const lifetimeTokenGrantsTable = pgTable('lifetime_token_grants', {
+	emailHash: varchar('email_hash', { length: 64 }).primaryKey(),
+	tokensUsed: integer('tokens_used').default(0).notNull(),
+	createdAt: timestamp('created_at', { withTimezone: true })
+		.defaultNow()
+		.notNull(),
+	updatedAt: timestamp('updated_at', { withTimezone: true })
+		.defaultNow()
+		.$onUpdate(() => new Date())
+		.notNull(),
+});
+
 // ==================== PUBLIC COLUMNS EXPORT ====================
 export const userPublicColumns = {
 	id: usersTable.id,
@@ -97,8 +112,14 @@ export const userPublicColumns = {
 	planType: usersTable.planType,
 	passStatus: usersTable.passStatus,
 	passExpiryDate: usersTable.passExpiryDate,
-	monthlyTokenAllowance: usersTable.monthlyTokenAllowance,
-	tokensUsedThisMonth: usersTable.tokensUsedThisMonth,
+	monthlyTokenAllowance: sql<number>`case
+		when ${usersTable.planType} = 'free' then ${FREE_LIFETIME_TOKEN_ALLOWANCE}
+		else ${usersTable.monthlyTokenAllowance}
+	end`.as('monthly_token_allowance'),
+	tokensUsedThisMonth: sql<number>`case
+		when ${usersTable.planType} = 'free' then ${usersTable.freeTokensUsed}
+		else ${usersTable.tokensUsedThisMonth}
+	end`.as('tokens_used_this_month'),
 	lastMonthlyReset: usersTable.lastMonthlyReset,
 	createdAt: usersTable.createdAt,
 	updatedAt: usersTable.updatedAt,

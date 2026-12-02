@@ -51,15 +51,15 @@ export function PlanComparisonCards({
 						)}
 					</div>
 					<CardDescription>
-						Starter access with a 30-day rolling token allowance.
+						Starter access with a one-time lifetime token allowance.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-2 text-sm text-muted-foreground">
 					<p className="text-base font-semibold text-foreground">
-						1,000 tokens per month
+						1,000 lifetime tokens
 					</p>
 					<p>• Standard model access via OpenRouter</p>
-					<p>• 30-day monthly token quota tracking</p>
+					<p>• No monthly token reset</p>
 					<p>• Persistent chat threads</p>
 				</CardContent>
 				<CardFooter>

@@ -14,6 +14,7 @@ import {
 	razorpayWebhookPayloadSchema,
 } from '@/features/subscription/models/subscription.model';
 import { getUserQuotaStatus } from '@/features/chat/services/chat.service';
+import { FREE_LIFETIME_TOKEN_ALLOWANCE } from '@/config/billing';
 import ApiError from '@/utils/apiError';
 import {
 	cancelRazorpaySubscription,
@@ -34,7 +35,6 @@ import {
 	sql,
 } from 'drizzle-orm';
 
-const FREE_MONTHLY_TOKEN_ALLOWANCE = 1_000;
 type JsonRecord = Record<string, unknown>;
 
 const subscriptionResponseFields = {
@@ -585,7 +585,7 @@ export const cancelUserSubscription = async (
 					planType: 'free',
 					passStatus: 'expired',
 					passExpiryDate: now,
-					monthlyTokenAllowance: FREE_MONTHLY_TOKEN_ALLOWANCE,
+					monthlyTokenAllowance: FREE_LIFETIME_TOKEN_ALLOWANCE,
 				})
 				.where(eq(usersTable.id, userId));
 		}
@@ -750,7 +750,7 @@ export const handleRazorpayWebhook = async (
 					planType: 'free',
 					passStatus: 'expired',
 					passExpiryDate: now,
-					monthlyTokenAllowance: FREE_MONTHLY_TOKEN_ALLOWANCE,
+					monthlyTokenAllowance: FREE_LIFETIME_TOKEN_ALLOWANCE,
 				})
 				.where(eq(usersTable.id, localSubscription.userId));
 		} else if (status === 'cancelled') {
@@ -770,7 +770,7 @@ export const handleRazorpayWebhook = async (
 						planType: 'free',
 						passStatus: 'expired',
 						passExpiryDate: now,
-						monthlyTokenAllowance: FREE_MONTHLY_TOKEN_ALLOWANCE,
+						monthlyTokenAllowance: FREE_LIFETIME_TOKEN_ALLOWANCE,
 					})
 					.where(eq(usersTable.id, localSubscription.userId));
 			}
@@ -785,7 +785,7 @@ export const handleRazorpayWebhook = async (
 					planType: 'free',
 					passStatus: 'expired',
 					passExpiryDate: now,
-					monthlyTokenAllowance: FREE_MONTHLY_TOKEN_ALLOWANCE,
+					monthlyTokenAllowance: FREE_LIFETIME_TOKEN_ALLOWANCE,
 				})
 				.where(eq(usersTable.id, localSubscription.userId));
 		}

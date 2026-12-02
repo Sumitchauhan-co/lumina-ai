@@ -577,7 +577,9 @@ export default function ChatWorkspace() {
 				error.code === 'MONTHLY_QUOTA_EXCEEDED'
 			) {
 				toast.error(
-					`You have used your ${monthlyTokenAllowance.toLocaleString()} monthly tokens. Upgrade to Pro for a larger allowance.`,
+					planType === 'pro'
+						? `You have used your ${monthlyTokenAllowance.toLocaleString()} monthly tokens.`
+						: `You have used your ${monthlyTokenAllowance.toLocaleString()} lifetime free tokens. Upgrade to Pro for a monthly allowance.`,
 					{
 						action: {
 							label: 'Upgrade to Pro',

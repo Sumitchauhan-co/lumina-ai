@@ -42,7 +42,7 @@ export function DeleteAccountCard() {
 				</div>
 				<CardDescription className="text-xs leading-relaxed sm:text-sm">
 					Permanently delete your account, chat history, active subscription
-					records, and remaining token quota. This action cannot be undone.
+					records, and remaining token allowance. This action cannot be undone.
 				</CardDescription>
 			</CardHeader>
 

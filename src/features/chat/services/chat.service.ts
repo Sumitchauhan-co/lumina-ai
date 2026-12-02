@@ -1,8 +1,10 @@
 import { getDb } from '@/db';
 import { conversationsTable, messagesTable } from '@/db/chat.schema';
-import { usersTable } from '@/db/auth.schema';
+import { lifetimeTokenGrantsTable, usersTable } from '@/db/auth.schema';
 import ApiError from '@/utils/apiError';
 import { buildGuardrailedChatPrompt } from '@/utils/prompt';
+import { FREE_LIFETIME_TOKEN_ALLOWANCE } from '@/config/billing';
+import { hashLifetimeTokenGrantIdentity } from '@/utils/token';
 import { ALLOWED_MODELS } from '@/integration/openrouter/openrouter';
 import {
 	type ChatMessage,
@@ -31,7 +33,6 @@ const PRO_MODEL_DEFAULTS: string[] = [
 ];
 const DEFAULT_MODEL = ALLOWED_MODELS.freeFast;
 const THIRTY_DAY_MS = 30 * 24 * 60 * 60 * 1000;
-const FREE_MONTHLY_TOKEN_ALLOWANCE = 1_000;
 const MAX_TEXT_ATTACHMENT_LENGTH = 20_000;
 const estimateMessageTokens = (
 	content: string | ChatCompletionContentPart[],
@@ -113,7 +114,7 @@ const expirePastDueProAccess = async (userId: string, now = new Date()) => {
 			planType: 'free',
 			passStatus: 'expired',
 			passExpiryDate: now,
-			monthlyTokenAllowance: FREE_MONTHLY_TOKEN_ALLOWANCE,
+			monthlyTokenAllowance: FREE_LIFETIME_TOKEN_ALLOWANCE,
 		})
 		.where(
 			and(
@@ -127,7 +128,7 @@ const expirePastDueProAccess = async (userId: string, now = new Date()) => {
 
 const throwIfQuotaExceeded = (quota: UserQuotaStatus) => {
 	if (quota.tokensUsedThisMonth >= quota.monthlyTokenAllowance) {
-		throw new ApiError(429, 'Monthly token quota exceeded', {
+		throw new ApiError(429, 'Token allowance exceeded', {
 			code: 'MONTHLY_QUOTA_EXCEEDED',
 			...quota,
 		});
@@ -171,8 +172,11 @@ export const getUserQuotaStatus = async (
 
 	const [user] = await db
 		.select({
+			planType: usersTable.planType,
+			email: usersTable.email,
 			monthlyTokenAllowance: usersTable.monthlyTokenAllowance,
 			tokensUsedThisMonth: usersTable.tokensUsedThisMonth,
+			freeTokensUsed: usersTable.freeTokensUsed,
 			lastMonthlyReset: usersTable.lastMonthlyReset,
 		})
 		.from(usersTable)
@@ -181,7 +185,38 @@ export const getUserQuotaStatus = async (
 
 	if (!user) throw ApiError.notFound('User not found');
 
-	return user;
+	if (user.planType === 'pro') {
+		return {
+				monthlyTokenAllowance: user.monthlyTokenAllowance,
+				tokensUsedThisMonth: user.tokensUsedThisMonth,
+				lastMonthlyReset: user.lastMonthlyReset,
+		};
+	}
+
+	const emailHash = hashLifetimeTokenGrantIdentity(user.email);
+	await db
+		.insert(lifetimeTokenGrantsTable)
+		.values({ emailHash, tokensUsed: user.freeTokensUsed })
+		.onConflictDoNothing();
+	await db
+		.update(lifetimeTokenGrantsTable)
+		.set({
+			tokensUsed: sql`greatest(${lifetimeTokenGrantsTable.tokensUsed}, ${user.freeTokensUsed})`,
+			updatedAt: now,
+		})
+		.where(eq(lifetimeTokenGrantsTable.emailHash, emailHash));
+	const [grant] = await db
+		.select({ tokensUsed: lifetimeTokenGrantsTable.tokensUsed })
+		.from(lifetimeTokenGrantsTable)
+		.where(eq(lifetimeTokenGrantsTable.emailHash, emailHash))
+		.limit(1);
+	if (!grant) throw ApiError.internal('Unable to load the free token grant');
+
+	return {
+		monthlyTokenAllowance: FREE_LIFETIME_TOKEN_ALLOWANCE,
+		tokensUsedThisMonth: grant.tokensUsed,
+		lastMonthlyReset: user.lastMonthlyReset,
+	};
 };
 
 export const checkAndResetUserQuotas = async (
@@ -199,6 +234,7 @@ export const checkAndResetUserQuotas = async (
 		.where(
 			and(
 				eq(usersTable.id, userId),
+				eq(usersTable.planType, 'pro'),
 				lte(usersTable.lastMonthlyReset, monthlyCutoff),
 			),
 		);
@@ -529,7 +565,11 @@ export const prepareChatCompletion = async (
 		quota.monthlyTokenAllowance - quota.tokensUsedThisMonth - promptBudget;
 	const maxCompletionTokens = Math.min(4096, availableTokens);
 	if (maxCompletionTokens <= 0) {
-		throw new ApiError(429, 'Monthly token quota exceeded. Upgrade to Pro to continue.', { code: 'MONTHLY_QUOTA_EXCEEDED', ...quota });
+		throw new ApiError(
+			429,
+			'Token allowance exceeded. Upgrade to Pro to continue.',
+			{ code: 'MONTHLY_QUOTA_EXCEEDED', ...quota },
+		);
 	}
 	return { ...prepared, maxCompletionTokens };
 };
@@ -546,24 +586,101 @@ export const finalizeAssistantCompletion = async (
 	await checkAndResetUserQuotas(userId);
 
 	const message = await db.transaction(async (tx) => {
-		const [updatedUser] = await tx
-			.update(usersTable)
-			.set({
-				tokensUsedThisMonth: sql`${usersTable.tokensUsedThisMonth} + ${totalTokens}`,
-			})
-			.where(and(
-				eq(usersTable.id, userId),
-				sql`${usersTable.tokensUsedThisMonth} + ${totalTokens} <= ${usersTable.monthlyTokenAllowance}`,
-			))
-			.returning({
+		const [account] = await tx
+			.select({
+				planType: usersTable.planType,
+				email: usersTable.email,
 				monthlyTokenAllowance: usersTable.monthlyTokenAllowance,
 				tokensUsedThisMonth: usersTable.tokensUsedThisMonth,
+				freeTokensUsed: usersTable.freeTokensUsed,
 				lastMonthlyReset: usersTable.lastMonthlyReset,
-			});
-		if (!updatedUser) {
-			const [existingUser] = await tx.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, userId)).limit(1);
-			if (!existingUser) throw ApiError.notFound('User not found');
-			throw new ApiError(429, 'Monthly token quota exceeded. Upgrade to Pro to continue.', { code: 'MONTHLY_QUOTA_EXCEEDED' });
+			})
+			.from(usersTable)
+			.where(eq(usersTable.id, userId))
+			.limit(1);
+		if (!account) throw ApiError.notFound('User not found');
+
+		let quota: UserQuotaStatus;
+		if (account.planType === 'free') {
+			const emailHash = hashLifetimeTokenGrantIdentity(account.email);
+			await tx
+				.insert(lifetimeTokenGrantsTable)
+				.values({ emailHash, tokensUsed: account.freeTokensUsed })
+				.onConflictDoNothing();
+			await tx
+				.update(lifetimeTokenGrantsTable)
+				.set({
+					tokensUsed: sql`greatest(${lifetimeTokenGrantsTable.tokensUsed}, ${account.freeTokensUsed})`,
+					updatedAt: new Date(),
+				})
+				.where(eq(lifetimeTokenGrantsTable.emailHash, emailHash));
+
+			const [grant] = await tx
+				.update(lifetimeTokenGrantsTable)
+				.set({
+					tokensUsed: sql`${lifetimeTokenGrantsTable.tokensUsed} + ${totalTokens}`,
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(lifetimeTokenGrantsTable.emailHash, emailHash),
+						sql`${lifetimeTokenGrantsTable.tokensUsed} + ${totalTokens} <= ${FREE_LIFETIME_TOKEN_ALLOWANCE}`,
+					),
+				)
+				.returning({ tokensUsed: lifetimeTokenGrantsTable.tokensUsed });
+			if (!grant) {
+				throw new ApiError(
+					429,
+					'Token allowance exceeded. Upgrade to Pro to continue.',
+					{ code: 'MONTHLY_QUOTA_EXCEEDED' },
+				);
+			}
+
+			const [updatedUser] = await tx
+				.update(usersTable)
+				.set({ freeTokensUsed: grant.tokensUsed })
+				.where(
+					and(
+						eq(usersTable.id, userId),
+						eq(usersTable.planType, 'free'),
+					),
+				)
+				.returning({ lastMonthlyReset: usersTable.lastMonthlyReset });
+			if (!updatedUser) {
+				throw ApiError.conflict('Your plan changed while processing. Please retry.');
+			}
+
+			quota = {
+				monthlyTokenAllowance: FREE_LIFETIME_TOKEN_ALLOWANCE,
+				tokensUsedThisMonth: grant.tokensUsed,
+				lastMonthlyReset: updatedUser.lastMonthlyReset,
+			};
+		} else {
+			const [updatedUser] = await tx
+				.update(usersTable)
+				.set({
+					tokensUsedThisMonth: sql`${usersTable.tokensUsedThisMonth} + ${totalTokens}`,
+				})
+				.where(
+					and(
+						eq(usersTable.id, userId),
+						eq(usersTable.planType, 'pro'),
+						sql`${usersTable.tokensUsedThisMonth} + ${totalTokens} <= ${usersTable.monthlyTokenAllowance}`,
+					),
+				)
+				.returning({
+					monthlyTokenAllowance: usersTable.monthlyTokenAllowance,
+					tokensUsedThisMonth: usersTable.tokensUsedThisMonth,
+					lastMonthlyReset: usersTable.lastMonthlyReset,
+				});
+			if (!updatedUser) {
+				throw new ApiError(
+					429,
+					'Token allowance exceeded. Upgrade to Pro to continue.',
+					{ code: 'MONTHLY_QUOTA_EXCEEDED' },
+				);
+			}
+			quota = updatedUser;
 		}
 
 		const [conversation] = await tx
@@ -606,7 +723,7 @@ export const finalizeAssistantCompletion = async (
 
 		return {
 			message: assistantMessage ?? null,
-			quota: updatedUser,
+			quota,
 		};
 	});
 

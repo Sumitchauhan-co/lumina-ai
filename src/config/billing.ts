@@ -1,0 +1,1 @@
+export const FREE_LIFETIME_TOKEN_ALLOWANCE = 1_000;

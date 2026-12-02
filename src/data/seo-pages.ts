@@ -65,10 +65,10 @@ export const SEO_PAGES = [
 		summary:
 			'See your current plan and track monthly token usage in your workspace.',
 		description:
-			'Lumina AI’s workspace dashboard summarizes your subscription plan, monthly token allowance, usage, and remaining balance so you can keep track of your AI activity.',
+			'Lumina AI’s workspace dashboard summarizes your subscription plan, lifetime free token balance or monthly Pro allowance, usage, and remaining balance.',
 		details: [
 			'Review your current subscription plan and status.',
-			'Track tokens used against your monthly allowance.',
+			'Track free lifetime tokens or usage against your monthly Pro allowance.',
 			'Check remaining tokens from the workspace dashboard.',
 		],
 		lastModified: '2026-12-01',

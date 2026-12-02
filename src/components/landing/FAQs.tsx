@@ -19,9 +19,9 @@ const FAQ_ITEMS: FaqItem[] = [
 	},
 	{
 		id: 'tokens',
-		question: 'How do the 500 free monthly tokens work?',
+		question: 'How do the free tokens work?',
 		answer:
-			'Your workspace includes 500 free tokens every month so you can explore models and test workflows right away. You can check your plan status, used tokens, and remaining balance anytime from the workspace usage view.',
+			'Free accounts receive 1,000 tokens once for lifetime use, with no monthly reset. Pro accounts receive a separate monthly token allowance. You can check your plan status, used tokens, and remaining balance from the workspace usage view.',
 	},
 	{
 		id: 'python-sandbox',
@@ -70,7 +70,7 @@ export function FAQs() {
 						Common questions about Lumina AI
 					</h2>
 					<p className="mt-3 text-sm leading-relaxed text-muted-foreground sm:text-base">
-						Quick answers on supported models, monthly free tokens, browser
+						Quick answers on supported models, free and Pro tokens, browser
 						Python execution, and workspace workflows.
 					</p>
 				</div>

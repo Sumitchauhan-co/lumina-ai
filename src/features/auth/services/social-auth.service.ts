@@ -1,6 +1,14 @@
 import { getDb } from '@/db';
-import { userPublicColumns, usersTable } from '@/db/auth.schema';
-import { generateRefreshToken, hashRefreshToken } from '@/utils/token';
+import {
+	lifetimeTokenGrantsTable,
+	userPublicColumns,
+	usersTable,
+} from '@/db/auth.schema';
+import {
+	generateRefreshToken,
+	hashLifetimeTokenGrantIdentity,
+	hashRefreshToken,
+} from '@/utils/token';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 
 interface SocialProfile {
@@ -12,8 +20,23 @@ interface SocialProfile {
 
 export const createSocialSession = async (profile: SocialProfile) => {
 	const db = getDb();
+	const normalizedEmail = profile.email.trim().toLowerCase();
 
 	return db.transaction(async (tx) => {
+		const emailHash = hashLifetimeTokenGrantIdentity(normalizedEmail);
+		await tx
+			.insert(lifetimeTokenGrantsTable)
+			.values({ emailHash })
+			.onConflictDoNothing();
+		const [grant] = await tx
+			.select({ tokensUsed: lifetimeTokenGrantsTable.tokensUsed })
+			.from(lifetimeTokenGrantsTable)
+			.where(eq(lifetimeTokenGrantsTable.emailHash, emailHash))
+			.limit(1);
+		if (!grant) {
+			throw new Error('Unable to initialize the free token grant.');
+		}
+
 		let [user] = await tx
 			.select()
 			.from(usersTable)
@@ -24,7 +47,7 @@ export const createSocialSession = async (profile: SocialProfile) => {
 			[user] = await tx
 				.select()
 				.from(usersTable)
-				.where(sql`LOWER(${usersTable.email}) = ${profile.email}`)
+				.where(sql`LOWER(${usersTable.email}) = ${normalizedEmail}`)
 				.limit(1);
 		}
 
@@ -35,8 +58,9 @@ export const createSocialSession = async (profile: SocialProfile) => {
 					authId: profile.authId,
 					firstName: profile.firstName,
 					lastName: profile.lastName,
-					email: profile.email,
+					email: normalizedEmail,
 					emailVerified: true,
+					freeTokensUsed: grant.tokensUsed,
 				})
 				.onConflictDoNothing()
 				.returning();
@@ -55,7 +79,7 @@ export const createSocialSession = async (profile: SocialProfile) => {
 				[user] = await tx
 					.select()
 					.from(usersTable)
-					.where(sql`LOWER(${usersTable.email}) = ${profile.email}`)
+					.where(sql`LOWER(${usersTable.email}) = ${normalizedEmail}`)
 					.limit(1);
 			}
 		}
@@ -63,6 +87,14 @@ export const createSocialSession = async (profile: SocialProfile) => {
 		if (!user) {
 			throw new Error('Unable to create or locate the social account.');
 		}
+
+		await tx
+			.update(lifetimeTokenGrantsTable)
+			.set({
+				tokensUsed: sql`greatest(${lifetimeTokenGrantsTable.tokensUsed}, ${user.freeTokensUsed})`,
+				updatedAt: new Date(),
+			})
+			.where(eq(lifetimeTokenGrantsTable.emailHash, emailHash));
 
 		if (!user.authId || user.authId === profile.authId) {
 			if (!user.authId || !user.emailVerified) {

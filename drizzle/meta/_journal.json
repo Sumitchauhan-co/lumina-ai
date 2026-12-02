@@ -71,6 +71,20 @@
       "when": 1796105343684,
       "tag": "0009_faulty_fixer",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796244553646,
+      "tag": "0010_workable_gladiator",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796245577628,
+      "tag": "0011_superb_tomas",
+      "breakpoints": true
     }
   ]
 }

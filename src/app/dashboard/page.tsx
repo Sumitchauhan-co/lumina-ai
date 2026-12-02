@@ -27,6 +27,7 @@ export default function DashboardPage() {
 	const monthlyTokenAllowance = useAuthStore((s) => s.monthlyTokenAllowance);
 	const tokensUsedThisMonth = useAuthStore((s) => s.tokensUsedThisMonth);
 	const isHydrated = useAuthStore((s) => s.isHydrated);
+	const isProActive = planType === 'pro' && passStatus === 'active';
 
 	const remainingTokens = Math.max(
 		0,
@@ -70,7 +71,7 @@ export default function DashboardPage() {
 
 					<Card>
 						<CardHeader className="pb-2">
-							<CardDescription>Monthly Tokens Remaining</CardDescription>
+							<CardDescription>Tokens Remaining</CardDescription>
 							<CardTitle className="text-xl">
 								{isHydrated
 									? formatTokens(remainingTokens)
@@ -79,8 +80,8 @@ export default function DashboardPage() {
 						</CardHeader>
 						<CardContent className="text-xs text-muted-foreground">
 							{isHydrated
-								? `${formatTokens(tokensUsedThisMonth)} / ${formatTokens(monthlyTokenAllowance)} used`
-								: `0 / ${formatTokens(monthlyTokenAllowance)} used`}
+								? `${formatTokens(tokensUsedThisMonth)} / ${formatTokens(monthlyTokenAllowance)} used${isProActive ? ' this month' : ' lifetime'}`
+								: `0 / ${formatTokens(monthlyTokenAllowance)} available`}
 						</CardContent>
 					</Card>
 				</div>

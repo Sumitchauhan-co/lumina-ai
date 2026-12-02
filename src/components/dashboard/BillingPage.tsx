@@ -19,6 +19,7 @@ import {
 } from '@/features/dashboard/hooks/useBillingMutations';
 import { useDashboardBilling } from '@/features/dashboard/hooks/useDashboardBilling';
 import { useAuthStore } from '@/store/store';
+import { FREE_LIFETIME_TOKEN_ALLOWANCE } from '@/config/billing';
 import { PlanComparisonCards } from './Card';
 import { SubscriptionDetails } from './SubscriptionDetails';
 import {
@@ -67,7 +68,7 @@ function ensureRazorpayCheckout(): Promise<void> {
 	return razorpayScriptLoad;
 }
 
-const DEFAULT_MONTHLY_ALLOWANCE = 1_000;
+const DEFAULT_TOKEN_ALLOWANCE = FREE_LIFETIME_TOKEN_ALLOWANCE;
 
 function extractApiErrorMessage(err: unknown, fallback: string): string {
 	if (axios.isAxiosError<{ message?: string; error?: string }>(err)) {
@@ -92,7 +93,7 @@ function normalizeBillingPayload(
 	const monthlyTokenAllowance =
 		typeof raw.quota?.monthlyTokenAllowance === 'number'
 			? raw.quota.monthlyTokenAllowance
-			: DEFAULT_MONTHLY_ALLOWANCE;
+			: DEFAULT_TOKEN_ALLOWANCE;
 
 	const tokensUsedThisMonth =
 		typeof raw.quota?.tokensUsedThisMonth === 'number'
@@ -129,11 +130,6 @@ export function BillingPage({ className }: BillingPageClientProps) {
 	const verifyBillingPayment = useVerifyBillingPayment();
 	const cancelBillingSubscription = useCancelBillingSubscription();
 	const user = useAuthStore((s) => s.user);
-	const planType = useAuthStore((s) => s.planType);
-	const passStatus = useAuthStore((s) => s.passStatus);
-	const monthlyTokenAllowance = useAuthStore((s) => s.monthlyTokenAllowance);
-
-	const tokensUsedThisMonth = useAuthStore((s) => s.tokensUsedThisMonth);
 	const fetchUser = useAuthStore((s) => s.fetchUser);
 
 	const [billing, setBilling] = useState<NormalizedBillingState | null>(null);
@@ -366,7 +362,8 @@ export function BillingPage({ className }: BillingPageClientProps) {
 		);
 	}
 
-	const isProActive = planType === 'pro' && passStatus === 'active';
+	const isProActive =
+		billing.planType === 'pro' && billing.passStatus === 'active';
 	const isCheckoutBlocked =
 		isProActive ||
 		(billing.subscription !== null &&
@@ -382,9 +379,10 @@ export function BillingPage({ className }: BillingPageClientProps) {
 		});
 	}
 	const effectiveAllowance =
-		monthlyTokenAllowance > 0
-			? monthlyTokenAllowance
-			: DEFAULT_MONTHLY_ALLOWANCE;
+		billing.quota.monthlyTokenAllowance > 0
+			? billing.quota.monthlyTokenAllowance
+			: DEFAULT_TOKEN_ALLOWANCE;
+	const tokensUsedThisMonth = billing.quota.tokensUsedThisMonth;
 
 	const remainingTokens = Math.max(0, effectiveAllowance - tokensUsedThisMonth);
 
@@ -401,8 +399,9 @@ export function BillingPage({ className }: BillingPageClientProps) {
 						Purchase Subscription
 					</h2>
 					<p className="text-sm text-muted-foreground">
-						30-day monthly token allowance, plan management, and payment
-						history.
+						{isProActive
+							? 'Monthly token allowance, plan management, and payment history.'
+							: 'One-time lifetime free token balance, plan management, and payment history.'}
 					</p>
 				</div>
 				<Button
@@ -420,13 +419,17 @@ export function BillingPage({ className }: BillingPageClientProps) {
 				</Button>
 			</div>
 
-			{/* 30-Day Monthly Token Allowance Card */}
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between space-y-0">
 					<div>
-						<CardTitle>30-Day Monthly Token Allowance</CardTitle>
+						<CardTitle>
+							{isProActive ? 'Monthly Pro Tokens' : 'Lifetime Free Tokens'}
+						</CardTitle>
 						<CardDescription>
-							Resets every 30 days. Remaining:{' '}
+							{isProActive
+								? 'Resets monthly. '
+								: 'One-time grant. No monthly reset. '}
+							Remaining:{' '}
 							<span className="font-medium text-foreground">
 								{formatNumber(remainingTokens)}
 							</span>{' '}
@@ -434,7 +437,7 @@ export function BillingPage({ className }: BillingPageClientProps) {
 						</CardDescription>
 					</div>
 					<span className="rounded-md bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground uppercase">
-						{isProActive ? 'pro' : planType}
+						{billing.planType}
 					</span>
 				</CardHeader>
 
@@ -443,6 +446,7 @@ export function BillingPage({ className }: BillingPageClientProps) {
 						<span className="font-medium">
 							{formatNumber(tokensUsedThisMonth)} /{' '}
 							{formatNumber(effectiveAllowance)} tokens used
+							{isProActive ? ' this month' : ' lifetime'}
 						</span>
 						<span className="text-xs text-muted-foreground">
 							{usagePercent}%
@@ -456,9 +460,11 @@ export function BillingPage({ className }: BillingPageClientProps) {
 						/>
 					</div>
 
-					<p className="text-xs text-muted-foreground">
-						Last monthly reset: {formatDate(billing.quota.lastMonthlyReset)}
-					</p>
+					{isProActive && (
+						<p className="text-xs text-muted-foreground">
+							Last monthly reset: {formatDate(billing.quota.lastMonthlyReset)}
+						</p>
+					)}
 				</CardContent>
 			</Card>
 

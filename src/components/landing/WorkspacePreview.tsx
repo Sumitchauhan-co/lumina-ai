@@ -60,7 +60,7 @@ const PREVIEW_TABS: PreviewTab[] = [
 		icon: BarChart3,
 		title: 'Keep track of your plan and token allowance',
 		description:
-			'Monitor used vs. remaining monthly tokens from a single clean summary view inside your workspace.',
+			'Monitor your lifetime free balance or monthly Pro tokens from a single clean summary view inside your workspace.',
 	},
 ];
 

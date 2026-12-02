@@ -173,7 +173,7 @@ export function AccountSettingsPanel() {
 					</div>
 					<CardDescription className="text-xs leading-relaxed sm:text-sm">
 						Permanently delete your account, chat history, subscription records,
-						and monthly token quota. This action cannot be undone.
+						and token allowance. This action cannot be undone.
 					</CardDescription>
 				</CardHeader>
 

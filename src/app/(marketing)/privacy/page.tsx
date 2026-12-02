@@ -16,7 +16,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
 		title: 'Information We Collect',
 		content: [
 			'When you create an account or sign in to Lumina AI (including via email/password or OAuth providers such as GitHub and Google), we collect basic profile details such as your name, email address, and authentication identifiers.',
-			'When you use the workspace, we store your conversation threads, selected model preferences, and token usage counters so your history and monthly allowance stay synced across sessions.',
+			'When you use the workspace, we store your conversation threads, selected model preferences, and token usage counters so your history and free lifetime or Pro monthly balance stay synced across sessions.',
 		],
 		bullets: [
 			'Account profile information (name, email, and OAuth provider ID)',
@@ -28,11 +28,11 @@ const PRIVACY_SECTIONS: LegalSection[] = [
 		id: 'how-we-use-data',
 		title: 'How We Use Your Information',
 		content: [
-			'We use collected information strictly to operate, maintain, and secure your Lumina AI workspace—including routing prompts to your chosen LLM provider, enforcing monthly token allowances, and syncing saved conversations.',
+			'We use collected information strictly to operate, maintain, and secure your Lumina AI workspace—including routing prompts to your chosen LLM provider, enforcing free lifetime and Pro monthly token allowances, and syncing saved conversations.',
 		],
 		bullets: [
 			'Deliver multi-model AI responses across supported models',
-			'Track your 500 free monthly tokens or paid plan allowance',
+			'Track your free lifetime tokens or Pro monthly allowance',
 			'Prevent abuse, unauthorized access, and service disruptions',
 		],
 	},
@@ -48,7 +48,7 @@ const PRIVACY_SECTIONS: LegalSection[] = [
 		id: 'data-retention-and-rights',
 		title: 'Data Retention & Your Controls',
 		content: [
-			'You can review, manage, or delete your conversation history from your workspace at any time. You can also permanently delete your account and associated workspace data directly from the Account section in your Dashboard whenever you choose.',
+			'You can review, manage, or delete your conversation history from your workspace at any time. You can also permanently delete your account and associated workspace data directly from the Account section in your Dashboard whenever you choose. To prevent repeated free-token grants, we retain a pseudonymized email hash and the amount of the lifetime grant already used; this record is not linked to your deleted account.',
 		],
 	},
 ];

@@ -1,10 +1,13 @@
 'use server';
 
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
-import { usersTable } from '@/db/schema';
-import { verifyRefreshToken } from '@/utils/token';
+import { lifetimeTokenGrantsTable, usersTable } from '@/db/schema';
+import {
+	hashLifetimeTokenGrantIdentity,
+	verifyRefreshToken,
+} from '@/utils/token';
 import { getDb } from '@/db/index';
 
 const updateProfileSchema = z.object({
@@ -100,10 +103,36 @@ export async function deleteUserAccountAction(): Promise<ActionResult<null>> {
 			return { ok: false, error: 'Unauthorized. Please sign in again.' };
 		}
 
-		const [deleted] = await db
-			.delete(usersTable)
-			.where(eq(usersTable.id, userId))
-			.returning({ id: usersTable.id });
+		const deleted = await db.transaction(async (tx) => {
+			const [account] = await tx
+				.select({
+					email: usersTable.email,
+					freeTokensUsed: usersTable.freeTokensUsed,
+				})
+				.from(usersTable)
+				.where(eq(usersTable.id, userId))
+				.limit(1);
+			if (!account) return undefined;
+
+			const emailHash = hashLifetimeTokenGrantIdentity(account.email);
+			await tx
+				.insert(lifetimeTokenGrantsTable)
+				.values({ emailHash, tokensUsed: account.freeTokensUsed })
+				.onConflictDoNothing();
+			await tx
+				.update(lifetimeTokenGrantsTable)
+				.set({
+					tokensUsed: sql`greatest(${lifetimeTokenGrantsTable.tokensUsed}, ${account.freeTokensUsed})`,
+					updatedAt: new Date(),
+				})
+				.where(eq(lifetimeTokenGrantsTable.emailHash, emailHash));
+
+			const [removed] = await tx
+				.delete(usersTable)
+				.where(eq(usersTable.id, userId))
+				.returning({ id: usersTable.id });
+			return removed;
+		});
 
 		if (!deleted) {
 			return { ok: false, error: 'User account not found.' };
