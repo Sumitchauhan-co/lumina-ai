@@ -1,5 +1,5 @@
 import SocialSignInSuccess from '@/components/auth/socialSignInSuccess';
 
 export default function GitHubSignInSuccessPage() {
-	return <SocialSignInSuccess />;
+	return <SocialSignInSuccess provider="GitHub" />;
 }

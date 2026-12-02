@@ -1,9 +1,16 @@
 'use client';
 
+import { LoaderCircle } from 'lucide-react';
 import { useCompleteSocialSignin } from '@/features/auth/hooks/auth';
 import { useEffect, useRef } from 'react';
 
-export default function SocialSignInSuccess() {
+interface SocialSignInSuccessProps {
+	provider: 'Google' | 'GitHub';
+}
+
+export default function SocialSignInSuccess({
+	provider,
+}: SocialSignInSuccessProps) {
 	const { mutate: completeSignin } = useCompleteSocialSignin();
 	const started = useRef(false);
 
@@ -15,10 +22,14 @@ export default function SocialSignInSuccess() {
 
 	return (
 		<main
-			className="flex min-h-screen items-center justify-center bg-background text-muted-foreground"
+			className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background text-muted-foreground"
 			aria-live="polite"
 		>
-			Completing Google sign-in…
+			<LoaderCircle
+				className="h-10 w-10 animate-spin text-blue-600 dark:text-blue-400"
+				aria-hidden="true"
+			/>
+			<p>Completing {provider} sign-in…</p>
 		</main>
 	);
 }

@@ -15,6 +15,7 @@ import {
 	Sliders,
 	Square,
 	Terminal,
+	X,
 } from 'lucide-react';
 import Image from 'next/image';
 import React, { useEffect, useRef, useState } from 'react';
@@ -233,7 +234,7 @@ function buildSandboxedWebDoc(
 <html>
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptSources}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptSources}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none';" />
 <style>
   body {
     margin: 0;
@@ -286,18 +287,60 @@ function buildSandboxedPythonDoc(codeStr: string, stdin: string): string {
 <html>
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; object-src 'none" />
-<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js" referrerpolicy="no-referrer"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; connect-src https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'; object-src 'none';" />
+<style>
+  body {
+    margin: 0;
+    padding: 12px;
+    background: #09090b;
+    color: #f4f4f5;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+  }
+  pre {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
 </head>
 <body>
+<pre id="runner-output">Loading Python runtime…</pre>
 <script>
 (async () => {
-  const post = (type, extra = {}) => window.parent.postMessage({ __luminaRunner: true, type, ...extra }, '*');
+  const output = document.getElementById('runner-output');
+  const post = (type, extra = {}) => {
+    if (type === 'output' && typeof extra.text === 'string') {
+      if (output.textContent === 'Loading Python runtime…' || output.textContent === 'Running Python code…') {
+        output.textContent = '';
+      }
+      output.textContent = (output.textContent + extra.text).slice(-20000);
+    }
+    window.parent.postMessage({ __luminaRunner: true, type, ...extra }, '*');
+  };
   try {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js';
+      script.referrerPolicy = 'no-referrer';
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('Could not load Pyodide from cdn.jsdelivr.net.'));
+      document.head.appendChild(script);
+    });
     const pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/' });
+    output.textContent = 'Running Python code…';
     const input = new TextEncoder().encode(${escapeScriptJson(stdin)} + '\\n');
     let inputIndex = 0;
-    pyodide.setStdin({ stdin: () => inputIndex < input.length ? input[inputIndex++] : 0 });
+    pyodide.setStdin({
+      read: (buffer) => {
+        const bytesAvailable = input.length - inputIndex;
+        if (bytesAvailable === 0) return 0;
+        const bytesToRead = Math.min(buffer.length, bytesAvailable);
+        buffer.set(input.subarray(inputIndex, inputIndex + bytesToRead));
+        inputIndex += bytesToRead;
+        return bytesToRead;
+      },
+    });
     pyodide.setStdout({ batched: (text) => post('output', { level: 'log', text }) });
     pyodide.setStderr({ batched: (text) => post('output', { level: 'error', text }) });
     const result = await pyodide.runPythonAsync(${escapeScriptJson(codeStr)});
@@ -308,6 +351,9 @@ function buildSandboxedPythonDoc(codeStr: string, stdin: string): string {
   } catch (error) {
     post('output', { level: 'error', text: error && error.stack ? error.stack : String(error) });
   } finally {
+    if (output.textContent === 'Loading Python runtime…' || output.textContent === 'Running Python code…') {
+      output.textContent = 'Execution finished with no output.';
+    }
     post('done');
   }
 })();
@@ -331,6 +377,7 @@ function CodeRunnerDrawer({
 	const [stdin, setStdin] = useState('');
 	const [runKey, setRunKey] = useState(0);
 	const iframeRef = useRef<HTMLIFrameElement>(null);
+	const runTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 	const target = detectRunnerTarget(language);
 	const cleanCode = codeText.replace(/\n$/, '');
@@ -346,6 +393,10 @@ function CodeRunnerDrawer({
 			const data = event.data;
 			if (!data?.__luminaRunner) return;
 			if (data.type === 'done') {
+				if (runTimeoutRef.current) {
+					clearTimeout(runTimeoutRef.current);
+					runTimeoutRef.current = null;
+				}
 				setIsRunning(false);
 				setLogs((current) =>
 					current.length > 0
@@ -368,10 +419,17 @@ function CodeRunnerDrawer({
 			]);
 		};
 		window.addEventListener('message', onMessage);
-		return () => window.removeEventListener('message', onMessage);
+		return () => {
+			window.removeEventListener('message', onMessage);
+			if (runTimeoutRef.current) clearTimeout(runTimeoutRef.current);
+		};
 	}, []);
 
 	const handleRun = () => {
+		if (runTimeoutRef.current) {
+			clearTimeout(runTimeoutRef.current);
+			runTimeoutRef.current = null;
+		}
 		setLogs([]);
 		setSandboxDoc(null);
 		setIsRunning(false);
@@ -386,6 +444,18 @@ function CodeRunnerDrawer({
 		}
 
 		setIsRunning(true);
+		if (target === 'python') {
+			runTimeoutRef.current = setTimeout(() => {
+				setLogs([
+					{
+						level: 'error',
+						text: 'Python did not respond within 60 seconds. Check your connection to cdn.jsdelivr.net and retry.',
+					},
+				]);
+				setIsRunning(false);
+				runTimeoutRef.current = null;
+			}, 60_000);
+		}
 		setSandboxDoc(
 			target === 'python'
 				? buildSandboxedPythonDoc(cleanCode, stdin)
@@ -395,6 +465,10 @@ function CodeRunnerDrawer({
 	};
 
 	const handleStop = () => {
+		if (runTimeoutRef.current) {
+			clearTimeout(runTimeoutRef.current);
+			runTimeoutRef.current = null;
+		}
 		setSandboxDoc(null);
 		setIsRunning(false);
 	};
@@ -414,10 +488,20 @@ function CodeRunnerDrawer({
 						<button
 							type="button"
 							onClick={handleStop}
-							className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-rose-500/15 px-2 py-1 text-[11px] font-medium text-rose-300 hover:bg-rose-500/25"
+							aria-label={isRunning ? 'Stop runner' : 'Close sandbox'}
+							title={isRunning ? 'Stop runner' : 'Close sandbox'}
+							className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium ${
+								isRunning
+									? 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+									: 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+							}`}
 						>
-							<Square className="h-3 w-3" />
-							<span>Stop</span>
+							{isRunning ? (
+								<Square className="h-3 w-3" />
+							) : (
+								<X className="h-3 w-3" />
+							)}
+							<span>{isRunning ? 'Stop' : 'Close'}</span>
 						</button>
 					)}
 					<button
@@ -456,6 +540,10 @@ function CodeRunnerDrawer({
 						setLogs([
 							{ level: 'error', text: 'The sandbox could not be loaded.' },
 						]);
+						if (runTimeoutRef.current) {
+							clearTimeout(runTimeoutRef.current);
+							runTimeoutRef.current = null;
+						}
 						setIsRunning(false);
 					}}
 					className="mt-2.5 h-40 w-full rounded-lg border border-zinc-800 bg-zinc-950"
