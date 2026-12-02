@@ -49,7 +49,6 @@ async function checkAndResetUserQuotas(
 	const diffTimeMonthly = now.getTime() - lastMonthly.getTime();
 	const diffDaysMonthly = diffTimeMonthly / (1000 * 3600 * 24);
 
-
 	// Use a typed partial record object instead of `any` and `let`
 	const updateFields: Partial<typeof usersTable.$inferInsert> = {};
 
@@ -130,7 +129,7 @@ export const signupService = async ({
 
 		const { hashedToken, token } = await generateToken();
 
-		const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+		const baseUrl = process.env.NEXT_PUBLIC_URL || 'http://localhost:3000';
 		const verificationURL = `${baseUrl}/api/auth/verifyEmail/${encodeURIComponent(token)}`;
 
 		const transporter = getTransporter();
@@ -344,7 +343,7 @@ export const forgotPasswordService = async (email: string) => {
 			.where(eq(usersTable.email, email));
 	});
 
-	const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+	const baseUrl = process.env.NEXT_PUBLIC_URL || 'http://localhost:3000';
 	const resetURL = `${baseUrl}/reset-password?token=${token}`;
 
 	const transporter = getTransporter();
