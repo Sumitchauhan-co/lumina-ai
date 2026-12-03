@@ -3,6 +3,7 @@
 import {
 	Edit2,
 	Loader2,
+	LoaderCircle,
 	MessageCircle,
 	MessageSquareX,
 	MoreHorizontal,
@@ -61,6 +62,26 @@ function NoChatHistoryFound() {
 	);
 }
 
+export function ChatSectionLoadingSpinner({
+	label = 'Loading conversation…',
+}: {
+	label?: string;
+}) {
+	return (
+		<div
+			role="status"
+			aria-live="polite"
+			className="flex min-h-96 flex-1 flex-col items-center justify-center gap-4 text-muted-foreground"
+		>
+			<LoaderCircle
+				className="h-10 w-10 animate-spin text-blue-600 dark:text-blue-400"
+				aria-hidden="true"
+			/>
+			<p>{label}</p>
+		</div>
+	);
+}
+
 interface ChatHistoryListProps {
 	sidebarOpen: boolean;
 	setSidebarOpen: (open: boolean) => void;
@@ -78,6 +99,8 @@ interface ChatHistoryListProps {
 	editingChatId: string | null;
 	editTitle: string;
 	setEditTitle: (title: string) => void;
+	isLoadingChat?: boolean;
+	selectingChatId?: string | null;
 }
 
 export function ChatHistoryList({
@@ -94,13 +117,19 @@ export function ChatHistoryList({
 	editingChatId,
 	editTitle,
 	setEditTitle,
+	isLoadingChat = false,
+	selectingChatId: externalSelectingChatId = null,
 }: ChatHistoryListProps) {
 	const [openMenuChatId, setOpenMenuChatId] = useState<string | null>(null);
 	const [pendingDeleteChat, setPendingDeleteChat] = useState<ChatItem | null>(
 		null,
 	);
+	const [localSelectingChatId, setLocalSelectingChatId] = useState<
+		string | null
+	>(null);
 	const renameTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+	const activeSelectingChatId = externalSelectingChatId ?? localSelectingChatId;
 	const hasAnyChats = histories.some((section) => section.chats.length > 0);
 
 	const syncRenameHeight = useCallback(() => {
@@ -113,6 +142,16 @@ export function ChatHistoryList({
 		return () => window.cancelAnimationFrame(frame);
 	}, [editingChatId, editTitle, syncRenameHeight]);
 
+	useEffect(() => {
+		if (!localSelectingChatId) return;
+		const selectedChat = histories
+			.flatMap((section) => section.chats)
+			.find((chat) => chat.id === localSelectingChatId);
+		if (!selectedChat || selectedChat.active || !isLoadingChat) {
+			setLocalSelectingChatId(null);
+		}
+	}, [histories, isLoadingChat, localSelectingChatId]);
+
 	const closeRenamePopover = (e?: React.SyntheticEvent) => {
 		e?.stopPropagation();
 		setEditTitle('');
@@ -121,6 +160,19 @@ export function ChatHistoryList({
 			{ id: '', title: '', model: '' },
 		);
 		setOpenMenuChatId(null);
+	};
+
+	const onChatRowClick = (e: React.MouseEvent, chatId: string) => {
+		e.stopPropagation();
+		if (!sidebarOpen) {
+			setSidebarOpen(true);
+			return;
+		}
+		if (openMenuChatId === chatId || editingChatId === chatId) {
+			return;
+		}
+		setLocalSelectingChatId(chatId);
+		handleSelectChat(chatId);
 	};
 
 	return (
@@ -147,18 +199,15 @@ export function ChatHistoryList({
 							{section.chats.map((chat: ChatItem) => {
 								const isMenuOpen = openMenuChatId === chat.id;
 								const isRenamingThisChat = editingChatId === chat.id;
+								const isChatLoading =
+									activeSelectingChatId === chat.id ||
+									(isLoadingChat && Boolean(chat.active));
 
 								return (
 									<div
 										key={chat.id}
-										onClick={(e) => {
-											e.stopPropagation();
-											if (!sidebarOpen) {
-												setSidebarOpen(true);
-											} else {
-												handleSelectChat(chat.id);
-											}
-										}}
+										onClick={(e) => onChatRowClick(e, chat.id)}
+										aria-busy={isChatLoading}
 										className={`group relative flex cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-all ${!sidebarOpen ? 'h-11 w-11 justify-center p-0' : 'w-full'} ${
 											chat.active && sidebarOpen
 												? 'border border-border bg-accent font-medium text-accent-foreground shadow-sm dark:bg-zinc-800/90 dark:text-white'
@@ -167,9 +216,16 @@ export function ChatHistoryList({
 										title={!sidebarOpen ? chat.title : undefined}
 									>
 										<div className="flex flex-1 items-center justify-center gap-2.5 overflow-hidden">
-											<MessageCircle
-												className={`h-4 w-4 shrink-0 ${chat.active && sidebarOpen ? 'text-indigo-400' : 'text-muted-foreground'}`}
-											/>
+											{isChatLoading ? (
+												<LoaderCircle
+													className="h-4 w-4 shrink-0 animate-spin text-blue-600 dark:text-blue-400"
+													aria-hidden="true"
+												/>
+											) : (
+												<MessageCircle
+													className={`h-4 w-4 shrink-0 ${chat.active && sidebarOpen ? 'text-indigo-400' : 'text-muted-foreground'}`}
+												/>
+											)}
 
 											{sidebarOpen && (
 												<span className="flex-1 truncate text-xs sm:text-sm">

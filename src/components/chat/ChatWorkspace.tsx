@@ -1,6 +1,6 @@
 'use client';
 
-import { BellOff, Menu, Zap } from 'lucide-react';
+import { BellOff, LoaderCircle, Menu, Zap } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
 	useCallback,
@@ -17,18 +17,18 @@ import Sidebar from '@/components/chat/ChatSidebar';
 import PromptInput, { type LLMModel } from '@/components/chat/PromptInput';
 import { ModeToggle } from '@/components/mode-toggle';
 import {
-	useDeleteConversation,
 	ChatRequestError,
+	useDeleteConversation,
 	useEditChatMessage,
 	useRenameConversation,
 	useSendChatMessage,
 } from '@/features/chat/hooks/chat';
-import { usePagePresence } from '@/features/notifications/hooks/usePagePresence';
-import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
 import type {
 	ChatAttachmentInput,
 	ChatAttachmentPreview,
 } from '@/features/chat/models/chat.model';
+import { usePagePresence } from '@/features/notifications/hooks/usePagePresence';
+import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
 import { useAuthStore } from '@/store/store';
 import api from '@/utils/api';
 
@@ -210,6 +210,22 @@ const toHistory = (
 	];
 };
 
+function ChatSectionSpinner() {
+	return (
+		<div
+			role="status"
+			aria-live="polite"
+			className="flex flex-1 flex-col items-center justify-center gap-4 text-muted-foreground"
+		>
+			<LoaderCircle
+				className="h-10 w-10 animate-spin text-blue-600 dark:text-blue-400"
+				aria-hidden="true"
+			/>
+			<p className="text-sm">Loading conversation…</p>
+		</div>
+	);
+}
+
 export default function ChatWorkspace() {
 	const router = useRouter();
 	const pathname = usePathname() ?? '/';
@@ -232,6 +248,7 @@ export default function ChatWorkspace() {
 	const [isLoadingMoreConversations, setIsLoadingMoreConversations] =
 		useState(false);
 	const [currentChatId, setCurrentChatId] = useState<string | null>(null);
+	const [isLoadingConversation, setIsLoadingConversation] = useState(false);
 	const [messages, setMessages] = useState<Message[]>([]);
 	const [selectedModel, setSelectedModel] = useState<LLMModel>(
 		AVAILABLE_MODELS[0],
@@ -341,6 +358,7 @@ export default function ChatWorkspace() {
 			setIsGenerating(false);
 			setCurrentChatId(conversationId);
 			setMobileMenuOpen(false);
+			setIsLoadingConversation(true);
 			try {
 				const response = await api.get<
 					ApiEnvelope<{
@@ -400,6 +418,8 @@ export default function ChatWorkspace() {
 				);
 			} catch {
 				toast.error('Could not load this conversation. Please try again.');
+			} finally {
+				setIsLoadingConversation(false);
 			}
 		},
 		[updateHistory],
@@ -446,6 +466,7 @@ export default function ChatWorkspace() {
 		setEditingMessageId(null);
 		setEditingContent('');
 		activeRequest.current = null;
+		setIsLoadingConversation(false);
 		setCurrentChatId(null);
 		setMessages([]);
 		setIsGenerating(false);
@@ -782,20 +803,24 @@ export default function ChatWorkspace() {
 						<ModeToggle />
 					</div>
 				</header>
-				<Chat
-					messages={messages}
-					isGenerating={isGenerating}
-					selectedModel={selectedModel}
-					editingMessageId={editingMessageId}
-					editingContent={editingContent}
-					isSavingEdit={editChatMessage.isPending}
-					onStartEdit={handleStartEditMessage}
-					onEditingContentChange={setEditingContent}
-					onSaveEdit={() => void handleSaveEditMessage()}
-					onCancelEdit={handleCancelEditMessage}
-					handleSendMessage={(prompt) => void handleSendMessage(prompt)}
-					messagesEndRef={messagesEndRef}
-				/>
+				{isLoadingConversation ? (
+					<ChatSectionSpinner />
+				) : (
+					<Chat
+						messages={messages}
+						isGenerating={isGenerating}
+						selectedModel={selectedModel}
+						editingMessageId={editingMessageId}
+						editingContent={editingContent}
+						isSavingEdit={editChatMessage.isPending}
+						onStartEdit={handleStartEditMessage}
+						onEditingContentChange={setEditingContent}
+						onSaveEdit={() => void handleSaveEditMessage()}
+						onCancelEdit={handleCancelEditMessage}
+						handleSendMessage={(prompt) => void handleSendMessage(prompt)}
+						messagesEndRef={messagesEndRef}
+					/>
+				)}
 				<PromptInput
 					inputPrompt={inputPrompt}
 					setInputPrompt={setInputPrompt}
