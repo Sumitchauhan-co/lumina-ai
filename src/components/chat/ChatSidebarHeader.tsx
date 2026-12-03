@@ -71,86 +71,90 @@ export function ChatSidebarHeader({
 					)}
 				</div>
 
-				{sidebarOpen && (
-					<div className="flex items-center gap-1">
-						<Popover
-							open={searchOpen}
-							onOpenChange={setSearchOpen}
-						>
-							<PopoverTrigger
+				<div className="flex items-center gap-1">
+					{sidebarOpen && (
+						<>
+							<Popover
+								open={searchOpen}
+								onOpenChange={setSearchOpen}
+							>
+								<PopoverTrigger
+									type="button"
+									onClick={(e) => e.stopPropagation()}
+									className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800/80 dark:hover:text-white ${
+										searchOpen || searchTerm
+											? 'bg-muted text-foreground dark:bg-zinc-800 dark:text-white'
+											: ''
+									}`}
+									title="Search conversations"
+									aria-label="Search conversations"
+								>
+									<Search className="h-4 w-4" />
+								</PopoverTrigger>
+								<PopoverContent
+									align="end"
+									sideOffset={8}
+									className="w-72 max-w-[calc(100vw-2rem)] rounded-2xl border-0 bg-card p-2.5 text-foreground shadow-2xl ring-0 outline-none focus:outline-none dark:bg-zinc-900 dark:text-zinc-200"
+								>
+									<div className="relative flex items-start">
+										<Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 shrink-0 text-muted-foreground" />
+										<textarea
+											ref={searchTextareaRef}
+											rows={1}
+											value={searchTerm}
+											onChange={(e) => {
+												setSearchTerm(e.target.value);
+												syncSearchHeight();
+											}}
+											onKeyDown={(e) => {
+												if (e.key === 'Enter' && !e.shiftKey) {
+													e.preventDefault();
+												} else if (e.key === 'Escape') {
+													setSearchOpen(false);
+												}
+											}}
+											placeholder="Search conversations..."
+											aria-label="Search conversations by name"
+											className="max-h-28 min-h-9 w-full resize-none rounded-xl border-0 bg-muted/70 py-2 pr-3 pl-9 text-sm leading-5 text-foreground shadow-none ring-0 outline-none placeholder:text-muted-foreground focus:border-0 focus:ring-0 focus:outline-none dark:bg-zinc-950 dark:text-white"
+											autoFocus
+										/>
+									</div>
+								</PopoverContent>
+							</Popover>
+							<button
 								type="button"
-								onClick={(e) => e.stopPropagation()}
-								className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800/80 dark:hover:text-white ${
-									searchOpen || searchTerm
-										? 'bg-muted text-foreground dark:bg-zinc-800 dark:text-white'
-										: ''
-								}`}
-								title="Search conversations"
-								aria-label="Search conversations"
+								onClick={(e) => {
+									e.stopPropagation();
+									setSearchOpen(false);
+									setSidebarOpen(false);
+								}}
+								className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800/80 dark:hover:text-white lg:flex"
+								title="Collapse Sidebar"
 							>
-								<Search className="h-4 w-4" />
-							</PopoverTrigger>
-							<PopoverContent
-								align="end"
-								sideOffset={8}
-								className="w-72 max-w-[calc(100vw-2rem)] rounded-2xl border-0 bg-card p-2.5 text-foreground shadow-2xl ring-0 outline-none focus:outline-none dark:bg-zinc-900 dark:text-zinc-200"
-							>
-								<div className="relative flex items-start">
-									<Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 shrink-0 text-muted-foreground" />
-									<textarea
-										ref={searchTextareaRef}
-										rows={1}
-										value={searchTerm}
-										onChange={(e) => {
-											setSearchTerm(e.target.value);
-											syncSearchHeight();
-										}}
-										onKeyDown={(e) => {
-											if (e.key === 'Enter' && !e.shiftKey) {
-												e.preventDefault();
-											} else if (e.key === 'Escape') {
-												setSearchOpen(false);
-											}
-										}}
-										placeholder="Search conversations..."
-										aria-label="Search conversations by name"
-										className="max-h-28 min-h-9 w-full resize-none rounded-xl border-0 bg-muted/70 py-2 pr-3 pl-9 text-sm leading-5 text-foreground shadow-none ring-0 outline-none placeholder:text-muted-foreground focus:border-0 focus:ring-0 focus:outline-none dark:bg-zinc-950 dark:text-white"
-										autoFocus
-									/>
-								</div>
-							</PopoverContent>
-						</Popover>
-						<button
-							type="button"
-							onClick={(e) => {
-								e.stopPropagation();
-								setSearchOpen(false);
-								setSidebarOpen(false);
-							}}
-							className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800/80 dark:hover:text-white lg:flex"
-							title="Collapse Sidebar"
-						>
-							<PanelLeftClose className="h-4 w-4" />
-						</button>
-					</div>
-				)}
+								<PanelLeftClose className="h-4 w-4" />
+							</button>
+						</>
+					)}
+
+					<button
+						type="button"
+						onClick={(e) => {
+							e.stopPropagation();
+							setMobileMenuOpen(false);
+						}}
+						aria-label="Close sidebar"
+						title="Close sidebar"
+						className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800 dark:hover:text-white lg:hidden"
+					>
+						<X className="h-4 w-4" />
+					</button>
+				</div>
 
 				{!sidebarOpen && (
 					<div className="pointer-events-none absolute left-4 hidden text-muted-foreground opacity-0 transition-opacity hover:opacity-15 lg:flex">
 						<PanelLeft className="h-4 w-4" />
 					</div>
 				)}
-
-				<button
-					type="button"
-					onClick={(e) => {
-						e.stopPropagation();
-						setMobileMenuOpen(false);
-					}}
-					className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800 dark:hover:text-white lg:hidden"
-				>
-					<X className="h-5 w-5" />
-				</button>
 			</div>
 
 			<div className={`p-2.5 ${!sidebarOpen ? 'flex justify-center' : ''}`}>

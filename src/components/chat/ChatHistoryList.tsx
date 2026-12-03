@@ -191,10 +191,11 @@ export function ChatHistoryList({
 												>
 													<PopoverTrigger
 														type="button"
+														aria-label="Chat options"
 														className={`rounded-lg p-1 text-muted-foreground transition outline-none hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800 dark:hover:text-white ${
 															isMenuOpen
 																? 'bg-muted text-foreground opacity-100 dark:bg-zinc-800 dark:text-white'
-																: 'opacity-0 group-hover:opacity-100'
+																: 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100'
 														}`}
 														title="Chat Options"
 													>
