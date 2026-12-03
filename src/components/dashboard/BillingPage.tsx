@@ -367,7 +367,7 @@ export function BillingPage({ className }: BillingPageClientProps) {
 	const isCheckoutBlocked =
 		isProActive ||
 		(billing.subscription !== null &&
-			['created', 'authenticated', 'pending', 'paused'].includes(
+			['active', 'pending', 'paused'].includes(
 				billing.subscription.status,
 			));
 	if (billing.subscription) {
