@@ -5,7 +5,7 @@ import { useCompleteSocialSignin } from '@/features/auth/hooks/auth';
 import { useEffect, useRef } from 'react';
 
 interface SocialSignInSuccessProps {
-	provider: 'Google' | 'GitHub';
+	provider: 'Google' | 'GitHub' | 'ProtoAuth';
 }
 
 export default function SocialSignInSuccess({
