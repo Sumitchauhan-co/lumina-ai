@@ -5,7 +5,13 @@ import ApiError from '@/utils/apiError';
 import { buildGuardrailedChatPrompt } from '@/utils/prompt';
 import { FREE_LIFETIME_TOKEN_ALLOWANCE } from '@/config/billing';
 import { hashLifetimeTokenGrantIdentity } from '@/utils/token';
-import { ALLOWED_MODELS } from '@/integration/openrouter/openrouter';
+import {
+	ALLOWED_MODELS,
+	estimatePromptTokenBudget,
+	toOpenRouterChatMessages,
+	type ChatCompletionContentPart,
+	type OpenRouterChatMessage,
+} from '@/integration/openrouter/openrouter';
 import {
 	type ChatMessage,
 	type CreateConversationInput,
@@ -34,20 +40,9 @@ const PRO_MODEL_DEFAULTS: string[] = [
 const DEFAULT_MODEL = ALLOWED_MODELS.freeFast;
 const THIRTY_DAY_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TEXT_ATTACHMENT_LENGTH = 20_000;
-const estimateMessageTokens = (
-	content: string | ChatCompletionContentPart[],
-) => {
-	if (typeof content === 'string') return Buffer.byteLength(content, 'utf8');
-	return content.reduce((sum, part) => {
-		if (part.type === 'text') return sum + Buffer.byteLength(part.text, 'utf8');
-		return sum + 256;
-	}, 0);
-};
+const MIN_COMPLETION_TOKENS = 32;
 
-export type ChatCompletionContentPart =
-	| { type: 'text'; text: string }
-	| { type: 'image_url'; image_url: { url: string } }
-	| { type: 'file'; file: { filename: string; file_data: string } };
+export type { ChatCompletionContentPart } from '@/integration/openrouter/openrouter';
 
 export interface UserQuotaStatus {
 	monthlyTokenAllowance: number;
@@ -58,11 +53,9 @@ export interface UserQuotaStatus {
 export interface PreparedChatCompletion {
 	conversationId: string;
 	model: string;
-	messages: Array<{
-		role: 'system' | 'user' | 'assistant' | 'tool';
-		content: string | ChatCompletionContentPart[];
-	}>;
+	messages: OpenRouterChatMessage[];
 	quota: UserQuotaStatus;
+	promptBudget: number;
 	maxCompletionTokens: number;
 }
 
@@ -469,7 +462,7 @@ export const prepareChatCompletion = async (
 	const model = input.model ?? conversationModel;
 	await assertModelAccess(userId, model);
 
-	const prepared = await db.transaction(async (tx) => {
+	return db.transaction(async (tx) => {
 		let conversationId = input.conversationId;
 		let priorMessages: Array<{
 			role: 'system' | 'user' | 'assistant' | 'tool';
@@ -500,48 +493,19 @@ export const prepareChatCompletion = async (
 				)
 				.orderBy(asc(messagesTable.createdAt), asc(messagesTable.id));
 			priorMessages = priorMessages.filter((message) => message.role !== 'tool');
-
-			if (input.model && input.model !== conversationModel) {
-				await tx
-					.update(conversationsTable)
-					.set({ defaultModel: model })
-					.where(eq(conversationsTable.id, conversationId));
-			}
-		} else {
-			const [conversation] = await tx
-				.insert(conversationsTable)
-				.values({ userId, defaultModel: model })
-				.returning({ id: conversationsTable.id });
-			if (!conversation) throw ApiError.internal('Unable to create conversation');
-			conversationId = conversation.id;
 		}
 
-		const [userMessage] = await tx
-			.insert(messagesTable)
-			.values({
-				conversationId,
-				userId,
-				role: 'user',
-				content: input.content,
-				model,
-			})
-			.returning({ role: messagesTable.role, content: messagesTable.content });
-
-		if (!userMessage) throw ApiError.internal('Unable to persist user message');
-
-		await tx
-			.update(conversationsTable)
-			.set({ updatedAt: new Date() })
-			.where(eq(conversationsTable.id, conversationId));
-
-		const messages = buildGuardrailedChatPrompt([...priorMessages, userMessage]);
+		const messages = buildGuardrailedChatPrompt([
+			...priorMessages,
+			{ role: 'user', content: input.content },
+		]);
 		if (input.attachments?.length) {
 			for (let index = messages.length - 1; index >= 0; index -= 1) {
 				if (messages[index].role === 'user') {
 					messages[index] = {
 						...messages[index],
 						content: toCompletionContent(
-							userMessage.content,
+							input.content,
 							input.attachments,
 						),
 					};
@@ -550,28 +514,54 @@ export const prepareChatCompletion = async (
 			}
 		}
 
+		const promptBudget = estimatePromptTokenBudget(messages);
+		const availableTokens =
+			quota.monthlyTokenAllowance - quota.tokensUsedThisMonth - promptBudget;
+		const maxCompletionTokens = Math.min(4096, availableTokens);
+		if (maxCompletionTokens < MIN_COMPLETION_TOKENS) {
+			throw new ApiError(
+				429,
+				'Token allowance exceeded. Upgrade to Pro to continue.',
+				{ code: 'MONTHLY_QUOTA_EXCEEDED', ...quota },
+			);
+		}
+
+		if (conversationId && input.model && input.model !== conversationModel) {
+			await tx
+				.update(conversationsTable)
+				.set({ defaultModel: model })
+				.where(eq(conversationsTable.id, conversationId));
+		}
+		if (!conversationId) {
+			const [conversation] = await tx
+				.insert(conversationsTable)
+				.values({ userId, defaultModel: model })
+				.returning({ id: conversationsTable.id });
+			if (!conversation) throw ApiError.internal('Unable to create conversation');
+			conversationId = conversation.id;
+		}
+
+		await tx.insert(messagesTable).values({
+			conversationId,
+			userId,
+			role: 'user',
+			content: input.content,
+			model,
+		});
+		await tx
+			.update(conversationsTable)
+			.set({ updatedAt: new Date() })
+			.where(eq(conversationsTable.id, conversationId));
+
 		return {
 			conversationId,
 			model,
-			messages,
+			messages: toOpenRouterChatMessages(messages),
 			quota,
+			promptBudget,
+			maxCompletionTokens,
 		};
 	});
-	const promptBudget = prepared.messages.reduce(
-		(sum, message) => sum + estimateMessageTokens(message.content) + 8,
-		0,
-	);
-	const availableTokens =
-		quota.monthlyTokenAllowance - quota.tokensUsedThisMonth - promptBudget;
-	const maxCompletionTokens = Math.min(4096, availableTokens);
-	if (maxCompletionTokens <= 0) {
-		throw new ApiError(
-			429,
-			'Token allowance exceeded. Upgrade to Pro to continue.',
-			{ code: 'MONTHLY_QUOTA_EXCEEDED', ...quota },
-		);
-	}
-	return { ...prepared, maxCompletionTokens };
 };
 
 export const finalizeAssistantCompletion = async (

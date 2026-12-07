@@ -150,7 +150,7 @@ export const sendMessageSchema = z.object({
 // 4. Record assistant usage & persist response
 export const recordAssistantMessageSchema = z.object({
 	conversationId: z.string().uuid('Invalid conversation ID'),
-	content: z.string().min(1),
+	content: z.string(),
 	model: z.string().trim().min(1).max(120),
 	promptTokens: z.number().int().min(0).default(0),
 	completionTokens: z.number().int().min(0).default(0),
