@@ -9,10 +9,10 @@ import { cn } from '@/lib/utils';
 import Lumina from '../icon';
 
 const NAV_LINKS = [
-	{ label: 'Features', href: '#features' },
-	{ label: 'Models', href: '#models' },
-	{ label: 'Workspace', href: '#workspace' },
-	{ label: 'FAQs', href: '#faqs' },
+	{ label: 'Features', href: '/#features' },
+	{ label: 'Models', href: '/#models' },
+	{ label: 'Workspace', href: '/#workspace' },
+	{ label: 'FAQs', href: '/#faqs' },
 ];
 
 export function Navbar() {

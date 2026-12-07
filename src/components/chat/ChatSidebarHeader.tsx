@@ -161,7 +161,12 @@ export function ChatSidebarHeader({
 				<button
 					type="button"
 					onClick={handleNewChat}
-					className={`flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-indigo-600 to-violet-600 py-2.5 font-medium text-white shadow-md shadow-indigo-600/20 transition-all duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] ${sidebarOpen ? 'w-full px-3 text-sm' : 'h-11 w-11 px-0 text-xs'} `}
+					aria-label="New Conversation"
+					className={`flex items-center justify-center rounded-xl bg-linear-to-r from-indigo-600 to-violet-600 font-medium text-white shadow-md shadow-indigo-600/20 transition-all duration-150 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.98] ${
+						sidebarOpen
+							? 'w-full gap-2 px-3 py-2.5 text-sm'
+							: 'aspect-square h-9 w-9 shrink-0 p-0 text-xs'
+					}`}
 					title="New Conversation"
 				>
 					<Plus className="h-4 w-4 shrink-0" />

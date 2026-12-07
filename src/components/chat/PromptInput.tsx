@@ -10,8 +10,14 @@ import {
 	Square,
 	X,
 } from 'lucide-react';
-import Image from 'next/image';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react';
 import { toast } from 'sonner';
 import {
 	Popover,
@@ -56,7 +62,7 @@ const DEFAULT_MODELS: LLMModel[] = [
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_WORDS = 1_000;
-const MAX_TEXTAREA_HEIGHT = 160;
+const MAX_TEXTAREA_HEIGHT = 132;
 const ACCEPTED_TEXT_EXTENSIONS = new Set([
 	'.txt',
 	'.md',
@@ -83,9 +89,10 @@ const formatFileSize = (size: number) => {
 	return `${(size / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const clampToWordLimit = (value: string, maxWords: number = MAX_WORDS) => {
+const clampToWordLimit = (value: string, maxWords = MAX_WORDS) => {
 	const matches = [...value.matchAll(/\S+/gu)];
 	if (matches.length <= maxWords) return value;
+
 	const lastAllowedMatch = matches[maxWords - 1];
 	const cutoffIndex =
 		(lastAllowedMatch.index ?? 0) + lastAllowedMatch[0].length;
@@ -93,21 +100,19 @@ const clampToWordLimit = (value: string, maxWords: number = MAX_WORDS) => {
 };
 
 function ImagePreview({ file }: { file: File }) {
-	const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+	const previewUrl = useMemo(() => URL.createObjectURL(file), [file]);
 
 	useEffect(() => {
-		const url = URL.createObjectURL(file);
-		setPreviewUrl(url);
-		return () => URL.revokeObjectURL(url);
-	}, [file]);
+		return () => URL.revokeObjectURL(previewUrl);
+	}, [previewUrl]);
 
-	return previewUrl ? (
-		<Image
+	return (
+		<img
 			src={previewUrl}
-			alt=""
-			className="h-12 w-12 shrink-0 rounded-lg object-cover"
+			alt={file.name}
+			className="h-12 w-12 shrink-0 rounded-xl object-cover"
 		/>
-	) : null;
+	);
 }
 
 export default function Prompt({
@@ -124,24 +129,97 @@ export default function Prompt({
 }: PromptProps) {
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+	const leftControlsRef = useRef<HTMLDivElement | null>(null);
+	const rightControlsRef = useRef<HTMLDivElement | null>(null);
 	const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+	const [isMultiline, setIsMultiline] = useState(false);
 
 	const canSend =
 		Boolean(inputPrompt.trim() || attachments.length > 0) && !isGenerating;
 
-	const resizeTextarea = useCallback(() => {
+	const syncTextareaLayout = useCallback(() => {
 		const textarea = textareaRef.current;
-		if (!textarea) return;
-		textarea.style.height = 'auto';
-		textarea.style.height = `${Math.min(textarea.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`;
-	}, []);
+		const layout = textarea?.parentElement;
+		if (!textarea || !layout) return;
+
+		const prevWidth = textarea.style.width;
+		const prevPaddingLeft = textarea.style.paddingLeft;
+		const prevPaddingRight = textarea.style.paddingRight;
+		const prevOverflow = textarea.style.overflow;
+		const prevTransition = textarea.style.transition;
+
+		const styles = window.getComputedStyle(textarea);
+		const lineHeight = Number.parseFloat(styles.lineHeight) || 20;
+		const verticalPadding =
+			(Number.parseFloat(styles.paddingTop) || 0) +
+			(Number.parseFloat(styles.paddingBottom) || 0);
+		const singleLineHeight = Math.round(lineHeight + verticalPadding);
+
+		const leftWidth =
+			leftControlsRef.current?.getBoundingClientRect().width ?? 32;
+		const rightWidth =
+			rightControlsRef.current?.getBoundingClientRect().width ?? 68;
+		const inlineWidth = Math.max(
+			layout.clientWidth - leftWidth - rightWidth,
+			80,
+		);
+
+		textarea.style.transition = 'none';
+		textarea.style.overflow = 'hidden';
+		textarea.style.width = `${inlineWidth}px`;
+		textarea.style.paddingLeft = '8px';
+		textarea.style.paddingRight = '8px';
+		textarea.style.height = '0px';
+
+		const inlineScrollHeight = textarea.scrollHeight;
+		const enterThreshold = singleLineHeight + 4;
+		const exitThreshold = singleLineHeight + 1;
+		const hasText = inputPrompt.length > 0;
+		const shouldBeMultiline =
+			inputPrompt.includes('\n') ||
+			(hasText &&
+				(isMultiline
+					? inlineScrollHeight > exitThreshold
+					: inlineScrollHeight > enterThreshold));
+
+		textarea.style.width = prevWidth;
+		textarea.style.paddingLeft = prevPaddingLeft;
+		textarea.style.paddingRight = prevPaddingRight;
+		textarea.style.height = '0px';
+
+		const currentScrollHeight = textarea.scrollHeight;
+		const nextHeight = hasText
+			? Math.min(
+					Math.max(currentScrollHeight, singleLineHeight),
+					MAX_TEXTAREA_HEIGHT,
+				)
+			: singleLineHeight;
+
+		textarea.style.height = `${nextHeight}px`;
+		textarea.style.overflow = prevOverflow;
+		void textarea.offsetHeight;
+		textarea.style.transition = prevTransition;
+
+		setIsMultiline((current) =>
+			current === shouldBeMultiline ? current : shouldBeMultiline,
+		);
+	}, [inputPrompt, isMultiline]);
+
+	useLayoutEffect(() => {
+		syncTextareaLayout();
+	}, [syncTextareaLayout]);
 
 	useEffect(() => {
-		resizeTextarea();
-	}, [inputPrompt, resizeTextarea]);
+		const textarea = textareaRef.current;
+		if (!textarea || typeof ResizeObserver === 'undefined') return;
+
+		const observer = new ResizeObserver(() => syncTextareaLayout());
+		if (textarea.parentElement) observer.observe(textarea.parentElement);
+		return () => observer.disconnect();
+	}, [syncTextareaLayout]);
 
 	const handlePromptChange = (value: string) => {
-		setInputPrompt(clampToWordLimit(value, MAX_WORDS));
+		setInputPrompt(clampToWordLimit(value));
 	};
 
 	const handleFilesSelected = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -175,32 +253,34 @@ export default function Prompt({
 		event.target.value = '';
 	};
 
+	const submitPrompt = () => {
+		if (canSend) handleSendMessage();
+	};
+
 	return (
-		<div className="shrink-0 border-t border-border/80 bg-background/90 p-3 backdrop-blur-xl md:p-4">
+		<div className="shrink-0 border-t border-border/80 bg-background/90 px-3 py-1.5 backdrop-blur-xl md:px-4 md:py-2">
 			<div className="mx-auto max-w-3xl">
 				<form
-					onSubmit={(e) => {
-						e.preventDefault();
-						if (!isGenerating && canSend) {
-							handleSendMessage();
-						}
+					onSubmit={(event) => {
+						event.preventDefault();
+						submitPrompt();
 					}}
-					className="relative flex flex-col gap-2 rounded-2xl border border-border bg-card p-2.5 shadow-xl transition-all focus-within:border-indigo-500/60 focus-within:ring-1 focus-within:ring-indigo-500/40 dark:bg-zinc-900"
+					className="relative flex flex-col rounded-3xl border border-border bg-card px-3 py-1.5 shadow-xl transition-colors duration-150 focus-within:border-indigo-500/60 focus-within:ring-1 focus-within:ring-indigo-500/40 dark:bg-zinc-900"
 				>
 					{attachments.length > 0 && (
-						<div className="flex w-full flex-wrap gap-2">
+						<div className="order-0 mb-1.5 flex w-full flex-wrap gap-2 pt-0.5">
 							{attachments.map((file, index) => {
 								const isImage = file.type.startsWith('image/');
 								return (
 									<div
 										key={`${file.name}-${file.lastModified}-${index}`}
-										className="flex max-w-full min-w-0 items-center gap-2 rounded-xl border border-border bg-muted/50 p-1.5 dark:bg-zinc-800/60"
+										className="flex max-w-full min-w-0 items-center gap-2 rounded-2xl border border-border bg-muted/50 p-1.5 dark:bg-zinc-800/60"
 									>
 										{isImage ? (
 											<ImagePreview file={file} />
 										) : (
-											<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-500">
-												<FileText className="h-5 w-5" />
+											<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-500">
+												<FileText className="h-6 w-6" />
 											</div>
 										)}
 										<div className="min-w-0 pr-1">
@@ -220,7 +300,7 @@ export default function Prompt({
 													),
 												)
 											}
-											className="rounded-md p-1 text-muted-foreground transition hover:bg-background hover:text-foreground"
+											className="rounded-full p-1 text-muted-foreground transition hover:bg-background hover:text-foreground"
 											aria-label={`Remove ${file.name}`}
 											title={`Remove ${file.name}`}
 										>
@@ -232,79 +312,94 @@ export default function Prompt({
 						</div>
 					)}
 
-					<div className="flex w-full items-end gap-2">
-						<Popover
-							open={attachmentMenuOpen}
-							onOpenChange={(open) => setAttachmentMenuOpen(open)}
-						>
-							<PopoverTrigger
-								disabled={isGenerating}
-								className="mb-0.5 shrink-0 cursor-pointer rounded-xl p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-white"
-								title="Attach a file"
-								aria-label="Attach a file"
-							>
-								<Plus
-									className={`h-5 w-5 transition-transform duration-200 ${
-										attachmentMenuOpen ? 'rotate-45' : 'rotate-0'
-									}`}
-								/>
-							</PopoverTrigger>
-							<PopoverContent
-								side="top"
-								align="start"
-								className="w-44 rounded-xl border border-border bg-card p-1 text-foreground shadow-xl dark:bg-zinc-900"
-							>
-								<button
-									type="button"
-									onClick={() => {
-										setAttachmentMenuOpen(false);
-										fileInputRef.current?.click();
-									}}
-									className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-muted dark:hover:bg-zinc-800"
-								>
-									<Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
-									<span>Upload File</span>
-								</button>
-							</PopoverContent>
-						</Popover>
-						<input
-							ref={fileInputRef}
-							type="file"
-							multiple
-							accept={FILE_PICKER_ACCEPT}
-							onChange={handleFilesSelected}
-							className="hidden"
-							tabIndex={-1}
-						/>
-
+					<div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-y-1.5">
 						<textarea
 							ref={textareaRef}
 							value={inputPrompt}
-							onChange={(e) => handlePromptChange(e.target.value)}
-							onKeyDown={(e) => {
-								if (e.key === 'Enter' && !e.shiftKey) {
-									e.preventDefault();
-									if (!isGenerating && canSend) {
-										handleSendMessage();
-									}
+							onChange={(event) => handlePromptChange(event.target.value)}
+							onKeyDown={(event) => {
+								if (event.key === 'Enter' && !event.shiftKey) {
+									event.preventDefault();
+									submitPrompt();
 								}
 							}}
 							placeholder={`Ask ${selectedModel.name} anything...`}
 							rows={1}
-							className="max-h-40 w-full resize-none overflow-y-auto bg-transparent py-1.5 text-sm text-foreground outline-none placeholder:text-muted-foreground sm:text-base dark:text-zinc-100"
+							className={`w-full min-w-0 resize-none overflow-y-auto bg-transparent py-1 text-sm leading-5 text-foreground outline-none transition-[height] duration-100 ease-out placeholder:text-sm placeholder:text-muted-foreground dark:text-zinc-100 ${
+								isMultiline
+									? 'col-span-3 col-start-1 row-start-1 max-h-33 px-1'
+									: 'col-span-1 col-start-2 row-start-1 min-h-7 max-h-33 px-2'
+							}`}
 						/>
 
-						<div className="mb-0.5 flex shrink-0 items-center gap-1.5">
-							{/* shadcn Popover Component (Dismisses on outside click automatically) */}
+						<div
+							ref={leftControlsRef}
+							className={`col-start-1 flex h-8 shrink-0 items-center sm:h-9 ${
+								isMultiline ? 'row-start-2' : 'row-start-1'
+							}`}
+						>
+							<Popover
+								open={attachmentMenuOpen}
+								onOpenChange={setAttachmentMenuOpen}
+							>
+								<PopoverTrigger
+									type="button"
+									disabled={isGenerating}
+									className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-9 dark:hover:bg-zinc-800 dark:hover:text-white"
+									title="Attach a file"
+									aria-label="Attach a file"
+								>
+									<Plus
+										className={` h-7 w-7 transition-transform duration-200 ${
+											attachmentMenuOpen ? 'rotate-45' : 'rotate-0'
+										}`}
+									/>
+								</PopoverTrigger>
+								<PopoverContent
+									side="top"
+									align="start"
+									className="w-44 rounded-2xl border border-border bg-card p-1 text-foreground shadow-xl dark:bg-zinc-900"
+								>
+									<button
+										type="button"
+										onClick={() => {
+											setAttachmentMenuOpen(false);
+											fileInputRef.current?.click();
+										}}
+										className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-sm transition hover:bg-muted dark:hover:bg-zinc-800"
+									>
+										<Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
+										<span>Upload File</span>
+									</button>
+								</PopoverContent>
+							</Popover>
+							<input
+								ref={fileInputRef}
+								type="file"
+								multiple
+								accept={FILE_PICKER_ACCEPT}
+								onChange={handleFilesSelected}
+								className="hidden"
+								tabIndex={-1}
+							/>
+						</div>
+
+						<div
+							ref={rightControlsRef}
+							className={`col-start-3 ml-auto flex h-8 shrink-0 items-center gap-1 sm:h-9 sm:gap-1.5 ${
+								isMultiline ? 'row-start-2' : 'row-start-1'
+							}`}
+						>
 							<Popover>
 								<PopoverTrigger
+									type="button"
 									disabled={isGenerating}
-									className="flex cursor-pointer items-center justify-center rounded-xl p-2 text-muted-foreground transition outline-none hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-white"
+									className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition outline-none hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-9 dark:hover:bg-zinc-800 dark:hover:text-white"
 									title="Change AI Model"
+									aria-label="Change AI Model"
 								>
-									<Sliders className="h-4 w-4" />
+									<Sliders className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
 								</PopoverTrigger>
-
 								<PopoverContent
 									side="top"
 									align="end"
@@ -319,16 +414,12 @@ export default function Prompt({
 												type="button"
 												key={model.id}
 												disabled={model.disabled}
-												onClick={() => {
-													if (onSelectModel) {
-														onSelectModel(model);
-													}
-												}}
+												onClick={() => onSelectModel?.(model)}
 												className={`flex w-full flex-col gap-1 rounded-xl p-2.5 text-left transition ${model.disabled ? 'cursor-not-allowed opacity-50' : ''} ${
 													selectedModel.id === model.id
 														? 'border border-indigo-500/30 bg-indigo-600/10'
 														: 'border border-transparent hover:bg-muted dark:hover:bg-zinc-800/60'
-												} `}
+												}`}
 											>
 												<div className="flex items-center justify-between">
 													<span className="flex items-center gap-2 text-xs font-bold text-foreground dark:text-white">
@@ -352,38 +443,37 @@ export default function Prompt({
 								</PopoverContent>
 							</Popover>
 
-							{/* Send / Stop Response Button */}
 							{isGenerating ? (
 								<button
 									type="button"
 									onClick={() => handleStopGenerating?.()}
-									className="flex cursor-pointer items-center justify-center rounded-xl bg-rose-600 p-2 text-white shadow-md shadow-rose-600/30 transition-all hover:bg-rose-500 active:scale-95"
+									className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-rose-600 text-white shadow-md shadow-rose-600/30 transition-all hover:bg-rose-500 active:scale-95 sm:h-9 sm:w-9"
 									title="Stop response"
 									aria-label="Stop response"
 								>
-									<Square className="h-4 w-4 fill-current" />
+									<Square className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
 								</button>
 							) : (
 								<button
 									type="submit"
 									disabled={!canSend}
-									className={`flex items-center justify-center rounded-xl p-2 transition-all ${
+									className={`flex h-8 w-8 items-center justify-center rounded-full transition-all sm:h-9 sm:w-9 ${
 										canSend
 											? 'cursor-pointer bg-linear-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/30 hover:from-indigo-500 hover:to-violet-500 active:scale-95'
 											: 'cursor-not-allowed bg-muted text-muted-foreground dark:bg-zinc-800/50'
-									} `}
+									}`}
 									title="Send Message"
 									aria-label="Send Message"
 								>
-									<Send className="h-4 w-4" />
+									<Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
 								</button>
 							)}
 						</div>
 					</div>
 				</form>
 
-				<div className="mt-2 flex justify-center gap-4 text-[10px]">
-					<p className="text-muted-foreground">
+				<div className="mt-1 flex justify-center">
+					<p className="text-[8px] sm:text-[10px] leading-none text-muted-foreground">
 						Lumina is AI and can make mistakes. Check important info.
 					</p>
 				</div>
