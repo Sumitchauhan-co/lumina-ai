@@ -89,7 +89,7 @@ export function ChatSidebarHeader({
 									title="Search conversations"
 									aria-label="Search conversations"
 								>
-									<Search className="h-4 w-4" />
+									<Search className="h-5 w-5" />
 								</PopoverTrigger>
 								<PopoverContent
 									align="end"
@@ -131,7 +131,7 @@ export function ChatSidebarHeader({
 								className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800/80 dark:hover:text-white lg:flex"
 								title="Collapse Sidebar"
 							>
-								<PanelLeftClose className="h-4 w-4" />
+								<PanelLeftClose className="h-5 w-5" />
 							</button>
 						</>
 					)}
@@ -146,7 +146,7 @@ export function ChatSidebarHeader({
 						title="Close sidebar"
 						className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800 dark:hover:text-white lg:hidden"
 					>
-						<X className="h-4 w-4" />
+						<X className="h-6 w-6" />
 					</button>
 				</div>
 

@@ -80,7 +80,7 @@ export default function ChatSidebar({
 			)}
 
 			<aside
-				className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border/80 bg-sidebar transition-all duration-300 ease-in-out select-none lg:static ${mobileMenuOpen ? 'w-72 translate-x-0' : '-translate-x-full lg:translate-x-0'} ${sidebarOpen ? 'lg:w-72' : 'lg:w-16'}`}
+				className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-border/80 bg-sidebar transition-all duration-300 ease-in-out select-none lg:static ${mobileMenuOpen ? 'w-84 translate-x-0' : '-translate-x-full lg:translate-x-0'} ${sidebarOpen ? 'lg:w-72' : 'lg:w-16'}`}
 			>
 				<ChatSidebarHeader
 					sidebarOpen={sidebarOpen}
