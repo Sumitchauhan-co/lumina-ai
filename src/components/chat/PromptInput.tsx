@@ -10,6 +10,7 @@ import {
 	Square,
 	X,
 } from 'lucide-react';
+import Image from 'next/image';
 import React, {
 	useCallback,
 	useEffect,
@@ -42,6 +43,7 @@ interface PromptProps {
 	handleStopGenerating?: () => void;
 	isGenerating: boolean;
 	selectedModel: LLMModel;
+	onHeightChange?: (height: number) => void;
 	models?: LLMModel[];
 	onSelectModel?: (model: LLMModel) => void;
 }
@@ -107,9 +109,12 @@ function ImagePreview({ file }: { file: File }) {
 	}, [previewUrl]);
 
 	return (
-		<img
+		<Image
 			src={previewUrl}
 			alt={file.name}
+			width={48}
+			height={48}
+			unoptimized
 			className="h-12 w-12 shrink-0 rounded-xl object-cover"
 		/>
 	);
@@ -124,15 +129,30 @@ export default function Prompt({
 	handleStopGenerating,
 	isGenerating,
 	selectedModel,
+	onHeightChange,
 	models = DEFAULT_MODELS,
 	onSelectModel,
 }: PromptProps) {
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
 	const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+	const promptContainerRef = useRef<HTMLDivElement | null>(null);
 	const leftControlsRef = useRef<HTMLDivElement | null>(null);
 	const rightControlsRef = useRef<HTMLDivElement | null>(null);
 	const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
 	const [isMultiline, setIsMultiline] = useState(false);
+
+	useLayoutEffect(() => {
+		const container = promptContainerRef.current;
+		if (!container || !onHeightChange) return;
+
+		const updateHeight = () => onHeightChange(container.offsetHeight);
+		updateHeight();
+
+		if (typeof ResizeObserver === 'undefined') return;
+		const observer = new ResizeObserver(updateHeight);
+		observer.observe(container);
+		return () => observer.disconnect();
+	}, [onHeightChange]);
 
 	const canSend =
 		Boolean(inputPrompt.trim() || attachments.length > 0) && !isGenerating;
@@ -258,14 +278,17 @@ export default function Prompt({
 	};
 
 	return (
-		<div className="shrink-0 border-t border-border/80 bg-background/90 px-3 py-1.5 backdrop-blur-xl md:px-4 md:py-2">
+		<div
+			ref={promptContainerRef}
+			className="bg-transparent px-3 pt-1.5 pb-2.5 md:px-4 md:pb-3"
+		>
 			<div className="mx-auto max-w-3xl">
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
 						submitPrompt();
 					}}
-					className="relative flex flex-col rounded-3xl border border-border bg-card px-3 py-1.5 shadow-xl transition-colors duration-150 focus-within:border-indigo-500/60 focus-within:ring-1 focus-within:ring-indigo-500/40 dark:bg-zinc-900"
+					className="relative flex flex-col rounded-3xl border border-border/80 bg-background/55 px-3 py-1.5 shadow-xl shadow-black/5 backdrop-blur-xl transition-colors duration-150 focus-within:border-indigo-500/60 focus-within:ring-1 focus-within:ring-indigo-500/40 dark:bg-zinc-900/55 dark:shadow-black/25"
 				>
 					{attachments.length > 0 && (
 						<div className="order-0 mb-1.5 flex w-full flex-wrap gap-2 pt-0.5">
@@ -274,7 +297,7 @@ export default function Prompt({
 								return (
 									<div
 										key={`${file.name}-${file.lastModified}-${index}`}
-										className="flex max-w-full min-w-0 items-center gap-2 rounded-2xl border border-border bg-muted/50 p-1.5 dark:bg-zinc-800/60"
+										className="flex max-w-full min-w-0 items-center gap-2 rounded-2xl border border-border bg-muted/40 p-1.5 backdrop-blur-sm"
 									>
 										{isImage ? (
 											<ImagePreview file={file} />
@@ -325,10 +348,10 @@ export default function Prompt({
 							}}
 							placeholder={`Ask ${selectedModel.name} anything...`}
 							rows={1}
-							className={`w-full min-w-0 resize-none overflow-y-auto bg-transparent py-1 text-sm leading-5 text-foreground outline-none transition-[height] duration-100 ease-out placeholder:text-sm placeholder:text-muted-foreground dark:text-zinc-100 ${
+							className={`w-full min-w-0 resize-none overflow-y-auto bg-transparent py-2 text-sm leading-5 text-foreground outline-none transition-[height] duration-100 ease-out placeholder:text-sm placeholder:text-muted-foreground ${
 								isMultiline
-									? 'col-span-3 col-start-1 row-start-1 max-h-33 px-1'
-									: 'col-span-1 col-start-2 row-start-1 min-h-7 max-h-33 px-2'
+									? 'col-span-3 col-start-1 row-start-1 max-h-45 px-1'
+									: 'col-span-1 col-start-2 row-start-1 min-h-9 max-h-45 px-2'
 							}`}
 						/>
 
@@ -350,7 +373,7 @@ export default function Prompt({
 									aria-label="Attach a file"
 								>
 									<Plus
-										className={` h-7 w-7 transition-transform duration-200 ${
+										className={`h-7 w-7 transition-transform duration-200 ${
 											attachmentMenuOpen ? 'rotate-45' : 'rotate-0'
 										}`}
 									/>
@@ -472,8 +495,8 @@ export default function Prompt({
 					</div>
 				</form>
 
-				<div className="mt-1 flex justify-center">
-					<p className="text-[8px] sm:text-[10px] leading-none text-muted-foreground">
+				<div className="mt-2.5 flex justify-center">
+					<p className="text-[8px] leading-none text-zinc-600 sm:text-[10px] dark:text-zinc-400">
 						Lumina is AI and can make mistakes. Check important info.
 					</p>
 				</div>

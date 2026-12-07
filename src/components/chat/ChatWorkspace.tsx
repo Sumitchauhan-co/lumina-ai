@@ -254,6 +254,7 @@ export default function ChatWorkspace() {
 		AVAILABLE_MODELS[0],
 	);
 	const [inputPrompt, setInputPrompt] = useState('');
+	const [promptHeight, setPromptHeight] = useState(0);
 	const [attachments, setAttachments] = useState<File[]>([]);
 	const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
 	const [editingContent, setEditingContent] = useState('');
@@ -759,7 +760,7 @@ export default function ChatWorkspace() {
 				editTitle={editTitle}
 				setEditTitle={setEditTitle}
 			/>
-			<main className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-background">
+			<main className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-transparent">
 				<header className="z-10 flex h-16 shrink-0 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur-md sm:px-6">
 					<div className="flex min-w-0 items-center gap-3">
 						<button
@@ -803,38 +804,46 @@ export default function ChatWorkspace() {
 						<ModeToggle />
 					</div>
 				</header>
-				{isLoadingConversation ? (
-					<ChatSectionSpinner />
-				) : (
-					<Chat
-						messages={messages}
-						isGenerating={isGenerating}
-						selectedModel={selectedModel}
-						editingMessageId={editingMessageId}
-						editingContent={editingContent}
-						isSavingEdit={editChatMessage.isPending}
-						onStartEdit={handleStartEditMessage}
-						onEditingContentChange={setEditingContent}
-						onSaveEdit={() => void handleSaveEditMessage()}
-						onCancelEdit={handleCancelEditMessage}
-						handleSendMessage={(prompt) => void handleSendMessage(prompt)}
-						messagesEndRef={messagesEndRef}
-					/>
-				)}
-				<PromptInput
-					inputPrompt={inputPrompt}
-					setInputPrompt={setInputPrompt}
-					attachments={attachments}
-					onAttachmentsChange={setAttachments}
-					handleSendMessage={() => void handleSendMessage()}
-					handleStopGenerating={handleStopGenerating}
-					isGenerating={isGenerating}
-					selectedModel={selectedModel}
-					models={availableModels}
-					onSelectModel={(model) => {
-						if (!model.disabled) setSelectedModel(model);
-					}}
-				/>
+				<div className="relative min-h-0 flex-1 overflow-hidden">
+					{isLoadingConversation ? (
+						<div className="absolute inset-0 flex">
+							<ChatSectionSpinner />
+						</div>
+					) : (
+						<Chat
+							messages={messages}
+							isGenerating={isGenerating}
+							selectedModel={selectedModel}
+							editingMessageId={editingMessageId}
+							editingContent={editingContent}
+							isSavingEdit={editChatMessage.isPending}
+							onStartEdit={handleStartEditMessage}
+							onEditingContentChange={setEditingContent}
+							onSaveEdit={() => void handleSaveEditMessage()}
+							onCancelEdit={handleCancelEditMessage}
+							handleSendMessage={(prompt) => void handleSendMessage(prompt)}
+							messagesEndRef={messagesEndRef}
+							bottomInset={promptHeight}
+						/>
+					)}
+					<div className="absolute inset-x-0 bottom-0 z-20">
+						<PromptInput
+							inputPrompt={inputPrompt}
+							setInputPrompt={setInputPrompt}
+							attachments={attachments}
+							onAttachmentsChange={setAttachments}
+							handleSendMessage={() => void handleSendMessage()}
+							handleStopGenerating={handleStopGenerating}
+							isGenerating={isGenerating}
+							selectedModel={selectedModel}
+							onHeightChange={setPromptHeight}
+							models={availableModels}
+							onSelectModel={(model) => {
+								if (!model.disabled) setSelectedModel(model);
+							}}
+						/>
+					</div>
+				</div>
 			</main>
 		</div>
 	);

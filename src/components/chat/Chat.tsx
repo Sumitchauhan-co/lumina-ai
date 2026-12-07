@@ -24,6 +24,7 @@ interface ChatProps {
 	onCancelEdit: () => void;
 	handleSendMessage: (prompt: string) => void;
 	messagesEndRef: React.RefObject<HTMLDivElement | null>;
+	bottomInset: number;
 }
 
 export default function Chat({
@@ -39,9 +40,13 @@ export default function Chat({
 	onCancelEdit,
 	handleSendMessage,
 	messagesEndRef,
+	bottomInset,
 }: ChatProps) {
 	return (
-		<div className="scrollbar-thin scrollbar-thumb-zinc-800 flex-1 space-y-6 overflow-y-auto p-4 md:p-6">
+		<div
+			className="scrollbar-thin scrollbar-thumb-zinc-800 absolute inset-0 space-y-6 overflow-y-auto p-4 md:p-6"
+			style={{ paddingBottom: bottomInset + 24 }}
+		>
 			{messages.length === 0 ? (
 				<EmptyChatStarters handleSendMessage={handleSendMessage} />
 			) : (
