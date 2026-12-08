@@ -100,6 +100,9 @@ export const viewport: Viewport = {
 	themeColor: '#2563EB',
 };
 
+const TOAST_SURFACE_CLASSES =
+	'!bg-slate-200/95 !text-slate-900 !border !border-slate-300/90 dark:!bg-[#071124]/95 dark:!text-blue-50 dark:!border-[#12264d]';
+
 export default function RootLayout({
 	children,
 }: {
@@ -111,7 +114,7 @@ export default function RootLayout({
 			suppressHydrationWarning
 			className={`${jakartaSans.variable} ${poppins.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
 		>
-			<body className="min-h-full flex flex-col font-sans bg-background text-foreground">
+			<body className="flex min-h-full flex-col bg-background font-sans text-foreground">
 				<ThemeProvider
 					attribute="class"
 					defaultTheme="dark"
@@ -125,13 +128,17 @@ export default function RootLayout({
 							closeButton
 							icons={{
 								success: (
-									<CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+									<CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
 								),
-								error: <XCircle className="h-4 w-4 shrink-0 text-red-400" />,
+								error: (
+									<XCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+								),
 								warning: (
-									<AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+									<AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
 								),
-								info: <Info className="h-4 w-4 shrink-0 text-sky-400" />,
+								info: (
+									<Info className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+								),
 								loading: (
 									<LoaderCircle
 										aria-hidden="true"
@@ -141,37 +148,28 @@ export default function RootLayout({
 								close: <X className="h-3.5 w-3.5" />,
 							}}
 							toastOptions={{
-								style: {
-									background: 'var(--card)',
-									color: 'var(--card-foreground)',
-									border: '1px solid var(--border)',
-								},
 								classNames: {
-									toast:
-										'group !rounded-2xl !bg-card/95 !text-card-foreground !border-border/80 !shadow-xl !backdrop-blur-md !p-5 !pr-10 !font-sans !items-start !gap-3.5',
+									toast: `group !rounded-2xl ${TOAST_SURFACE_CLASSES} !shadow-xl !backdrop-blur-md !p-5 !pr-10 !font-sans !items-start !gap-3.5`,
 									content: 'flex flex-col gap-1 min-w-0 flex-1',
-									title: '!text-sm !font-medium !leading-snug !text-foreground',
-									description:
-										'!text-xs !leading-relaxed !text-muted-foreground',
+									title:
+										'!text-sm !font-medium !leading-snug !text-slate-900 dark:!text-slate-100',
 									icon: '!mt-0.5 !h-4 !w-4 !shrink-0 flex items-center justify-center',
 									loader:
 										'!mt-0.5 !h-4 !w-4 !shrink-0 flex items-center justify-center !relative !inset-auto !transform-none',
 									actionButton:
 										'!mt-2 !h-7 !rounded-lg !bg-[var(--brand)] !px-3 !text-xs !font-medium !text-[var(--brand-foreground)] hover:opacity-90 !transition-opacity !shrink-0 !self-center',
+									description:
+										'!text-xs !leading-relaxed !text-slate-600 dark:!text-blue-200/75',
 									cancelButton:
-										'!mt-2 !h-7 !rounded-lg !border !border-border !bg-muted/60 !px-3 !text-xs !font-medium !text-muted-foreground hover:!text-foreground !transition-colors !shrink-0 !self-center',
+										'!mt-2 !h-7 !rounded-lg !border !border-slate-300/90 !bg-slate-300/70 !px-3 !text-xs !font-medium !text-slate-800 hover:!bg-slate-300 dark:!border-[#12264d] dark:!bg-[#0b1936] dark:!text-blue-100 dark:hover:!bg-[#10244d] !transition-colors !shrink-0 !self-center',
 									closeButton:
-										'!left-auto !right-3 !top-3 !transform-none !h-6 !w-6 !rounded-lg !border !border-transparent !bg-transparent !text-muted-foreground/80 hover:!border-border/70 hover:!bg-muted/60 hover:!text-foreground !transition-colors',
-									default:
-										'!bg-card/95 !text-card-foreground !border-border/80',
-									success:
-										'!bg-card/95 !text-card-foreground !border-border/80',
-									error: '!bg-card/95 !text-card-foreground !border-border/80',
-									warning:
-										'!bg-card/95 !text-card-foreground !border-border/80',
-									info: '!bg-card/95 !text-card-foreground !border-border/80',
-									loading:
-										'!bg-card/95 !text-card-foreground !border-border/80',
+										'!left-auto !right-3 !top-3 !transform-none !h-6 !w-6 !rounded-lg !border !border-transparent !bg-transparent !text-slate-600 hover:!border-slate-300/90 hover:!bg-slate-300/60 hover:!text-slate-900 dark:!text-blue-200/80 dark:hover:!border-[#12264d] dark:hover:!bg-[#0b1936] dark:hover:!text-white !transition-colors',
+									default: TOAST_SURFACE_CLASSES,
+									success: TOAST_SURFACE_CLASSES,
+									error: TOAST_SURFACE_CLASSES,
+									warning: TOAST_SURFACE_CLASSES,
+									info: TOAST_SURFACE_CLASSES,
+									loading: TOAST_SURFACE_CLASSES,
 								},
 							}}
 						/>
