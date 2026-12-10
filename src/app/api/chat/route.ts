@@ -4,10 +4,12 @@ import {
 	extractOpenRouterUsage,
 } from '@/integration/openrouter/openrouter';
 import {
+	deriveInitialConversationTitle,
 	finalizeAssistantCompletion,
 	prepareChatCompletion,
+	setInitialConversationTitleIfDefault,
 } from '@/features/chat/services/chat.service';
-import { dispatchPresenceAwareNotification } from '@/features/notifications/services/notification.service';
+import { dispatchPushNotification } from '@/features/notifications/services/notification.service';
 import { sendMessageSchema } from '@/features/chat/models/chat.model';
 import ApiError, { handleApiError } from '@/utils/apiError';
 import { validateBody } from '@/utils/validate';
@@ -77,13 +79,15 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 							}
 						} catch (error) {
 							streamError = error;
-							if (!cancelled) {
+							if (!cancelled && !abortController.signal.aborted) {
 								console.error(
 									'OpenRouter chat stream failed:',
 									error instanceof Error ? error.message : 'Unknown stream error',
 								);
 							}
 						}
+
+						if (cancelled || abortController.signal.aborted) return;
 
 						const estimatedCompletionTokens =
 							estimateTextTokens(assistantContent);
@@ -108,7 +112,7 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 										: undefined,
 							});
 						} catch (error) {
-							if (!cancelled) {
+							if (!cancelled && !abortController.signal.aborted) {
 								controller.enqueue(
 									eventBytes(encoder, 'error', {
 										message:
@@ -125,8 +129,10 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 							request.signal.removeEventListener('abort', abortRequest);
 						}
 
+						if (cancelled || abortController.signal.aborted) return;
+
 						if (streamError || !assistantContent.trim()) {
-							if (!cancelled) {
+							if (!cancelled && !abortController.signal.aborted) {
 								controller.enqueue(
 									eventBytes(encoder, 'error', {
 										message:
@@ -146,10 +152,49 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 							return;
 						}
 
+						if (prepared.shouldGenerateTitle) {
+							const attachmentNames =
+								input.attachments
+									?.map((attachment) => attachment.filename)
+									.filter(Boolean)
+									.join(' ') ?? '';
+							const title = deriveInitialConversationTitle(
+								input.content || attachmentNames,
+							);
+							try {
+								const savedTitle =
+									await setInitialConversationTitleIfDefault(
+										user.id,
+										prepared.conversationId,
+										title,
+									);
+								if (
+									savedTitle &&
+									!cancelled &&
+									!abortController.signal.aborted
+								) {
+									controller.enqueue(
+										eventBytes(encoder, 'title', {
+											conversationId: prepared.conversationId,
+											title: savedTitle,
+										}),
+									);
+								}
+							} catch (titleError) {
+								console.error(
+									'Could not set the initial conversation title:',
+									titleError instanceof Error
+										? titleError.message
+										: 'Unknown title update error',
+								);
+							}
+						}
+
+						if (cancelled || abortController.signal.aborted) return;
+
 						try {
-							await dispatchPresenceAwareNotification({
+							await dispatchPushNotification({
 								userId: user.id,
-								page: '/',
 								conversationId: prepared.conversationId,
 								title: 'Lumina AI response ready',
 								body: 'Your response is ready. Click to return to the conversation.',
@@ -163,7 +208,7 @@ export const POST = authenticate(async (request: NextRequest, { user }) => {
 							);
 						}
 
-						if (!cancelled) {
+						if (!cancelled && !abortController.signal.aborted) {
 							controller.enqueue(
 								eventBytes(encoder, 'done', {
 									usage,

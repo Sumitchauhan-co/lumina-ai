@@ -1,7 +1,7 @@
 'use client';
 
-import { BellOff, LoaderCircle, Menu, Zap } from 'lucide-react';
-import { usePathname, useRouter } from 'next/navigation';
+import { BellOff, Menu, Zap } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import {
 	useCallback,
 	useEffect,
@@ -27,10 +27,10 @@ import type {
 	ChatAttachmentInput,
 	ChatAttachmentPreview,
 } from '@/features/chat/models/chat.model';
-import { usePagePresence } from '@/features/notifications/hooks/usePagePresence';
 import { usePushNotifications } from '@/features/notifications/hooks/usePushNotifications';
 import { useAuthStore } from '@/store/store';
 import api from '@/utils/api';
+import Loader from '../loader';
 
 interface ApiEnvelope<T> {
 	success: boolean;
@@ -217,10 +217,7 @@ function ChatSectionSpinner() {
 			aria-live="polite"
 			className="flex flex-1 flex-col items-center justify-center gap-4 text-muted-foreground"
 		>
-			<LoaderCircle
-				className="h-10 w-10 animate-spin text-blue-600 dark:text-blue-400"
-				aria-hidden="true"
-			/>
+			<Loader />
 			<p className="text-sm">Loading conversation…</p>
 		</div>
 	);
@@ -228,7 +225,6 @@ function ChatSectionSpinner() {
 
 export default function ChatWorkspace() {
 	const router = useRouter();
-	const pathname = usePathname() ?? '/';
 	const clearAuth = useAuthStore((state) => state.clearAuth);
 	const isHydrated = useAuthStore((state) => state.isHydrated);
 	const fetchUser = useAuthStore((state) => state.fetchUser);
@@ -271,9 +267,6 @@ export default function ChatWorkspace() {
 	const loadedConversationIds = useRef(new Set<string>());
 	const conversationOffset = useRef(0);
 	const loadingMoreConversations = useRef(false);
-	const pushNotifications = usePushNotifications();
-
-	usePagePresence(pathname, currentChatId);
 
 	useEffect(() => {
 		const handleExpiredSession = () => {
@@ -425,6 +418,10 @@ export default function ChatWorkspace() {
 		},
 		[updateHistory],
 	);
+	const pushNotifications = usePushNotifications(
+		currentChatId,
+		openConversation,
+	);
 
 	useEffect(() => {
 		if (!isHydrated) return;
@@ -549,24 +546,27 @@ export default function ChatWorkspace() {
 				onEvent: (event) => {
 					if (event.type === 'meta') {
 						setCurrentChatId(event.conversationId);
-						const titleSource =
-							content || preparedAttachments[0]?.filename || 'File attachment';
-						const title =
-							titleSource.length > 52
-								? `${titleSource.slice(0, 52)}…`
-								: titleSource;
-						const record: ConversationRecord = {
-							id: event.conversationId,
-							title,
-							defaultModel: event.model || selectedModel.id,
-							updatedAt: new Date().toISOString(),
-						};
-						void api
-							.patch(`/api/conversations/${record.id}`, { title })
-							.catch(() => null);
+						const existingRecord = conversationsRef.current.find(
+							(item) => item.id === event.conversationId,
+						);
+						const record: ConversationRecord = existingRecord
+							? {
+									...existingRecord,
+									defaultModel:
+										event.model || existingRecord.defaultModel,
+									updatedAt: new Date().toISOString(),
+								}
+							: {
+									id: event.conversationId,
+									title: 'New Chat',
+									defaultModel: event.model || selectedModel.id,
+									updatedAt: new Date().toISOString(),
+								};
 						const items = [
 							record,
-							...conversations.filter((item) => item.id !== record.id),
+							...conversationsRef.current.filter(
+								(item) => item.id !== record.id,
+							),
 						];
 						if (
 							!currentChatId &&
@@ -575,8 +575,21 @@ export default function ChatWorkspace() {
 							conversationOffset.current += 1;
 							loadedConversationIds.current.add(record.id);
 						}
-						setConversations(items);
-						setHistories(toHistory(items, record.id));
+						updateHistory(items, record.id);
+					} else if (event.type === 'title') {
+						const existingRecord = conversationsRef.current.find(
+							(item) => item.id === event.conversationId,
+						);
+						if (existingRecord?.title === 'New Chat') {
+							updateHistory(
+								conversationsRef.current.map((item) =>
+									item.id === event.conversationId
+										? { ...item, title: event.title }
+										: item,
+								),
+								event.conversationId,
+							);
+						}
 					} else if (event.type === 'delta') {
 						setMessages((current) =>
 							current.map((message) =>

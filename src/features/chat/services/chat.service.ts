@@ -20,6 +20,7 @@ import {
 	type SendMessageInput,
 	type ChatAttachmentInput,
 	type UpdateConversationInput,
+	type ConversationSearchResult,
 } from '@/features/chat/models/chat.model';
 import {
 	and,
@@ -38,9 +39,26 @@ const PRO_MODEL_DEFAULTS: string[] = [
 	ALLOWED_MODELS.proReasoning,
 ];
 const DEFAULT_MODEL = ALLOWED_MODELS.freeFast;
+const DEFAULT_CONVERSATION_TITLE = 'New Chat';
 const THIRTY_DAY_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_TEXT_ATTACHMENT_LENGTH = 20_000;
 const MIN_COMPLETION_TOKENS = 32;
+
+export const deriveInitialConversationTitle = (prompt: string): string => {
+	const normalized = prompt
+		.replace(/["'`“”‘’]/gu, '')
+		.replace(/\s+/gu, ' ')
+		.trim();
+	if (!normalized) return DEFAULT_CONVERSATION_TITLE;
+
+	const characters = Array.from(normalized);
+	if (characters.length <= 60) return normalized;
+	return `${characters.slice(0, 59).join('').trimEnd()}…`;
+};
+
+interface ConversationSearchRow extends ConversationSearchResult {
+	[key: string]: unknown;
+}
 
 export type { ChatCompletionContentPart } from '@/integration/openrouter/openrouter';
 
@@ -57,6 +75,7 @@ export interface PreparedChatCompletion {
 	quota: UserQuotaStatus;
 	promptBudget: number;
 	maxCompletionTokens: number;
+	shouldGenerateTitle: boolean;
 }
 
 const toCompletionContent = (
@@ -293,6 +312,111 @@ export const listConversationsPage = async (
 	};
 };
 
+export const searchConversations = async (
+	userId: string,
+	rawQuery: string,
+	limit = 20,
+): Promise<ConversationSearchResult[]> => {
+	const query = rawQuery.trim();
+	if (query.length < 2) return [];
+
+	const escapedQuery = query.replace(/[\\%_]/gu, '\\$&');
+	const pattern = `%${escapedQuery}%`;
+	const resultLimit = Math.min(Math.max(Math.trunc(limit) || 1, 1), 50);
+	const results = await getDb().execute<ConversationSearchRow>(sql`
+		WITH search_context AS (
+			SELECT
+				${query}::text AS query_text,
+				websearch_to_tsquery('simple', ${query}) AS search_terms
+		),
+		title_matches AS (
+			SELECT
+				conversations.id,
+				conversations.title,
+				conversations.updated_at,
+				NULL::text AS matched_snippet,
+				1 AS title_priority,
+				ts_rank(
+					to_tsvector('simple', conversations.title),
+					search_context.search_terms
+				) AS text_rank,
+				public.similarity(conversations.title, search_context.query_text) AS trigram_rank
+			FROM conversations
+			CROSS JOIN search_context
+			WHERE conversations.user_id = ${userId}
+				AND conversations.title ILIKE ${pattern}
+		),
+		message_matches AS (
+			SELECT
+				conversations.id,
+				conversations.title,
+				conversations.updated_at,
+				substring(
+					messages.content
+					FROM greatest(
+						1,
+						position(
+							lower(search_context.query_text)
+							IN lower(messages.content)
+						) - 72
+					)
+					FOR 180
+				) AS matched_snippet,
+				0 AS title_priority,
+				ts_rank(
+					to_tsvector('simple', messages.content),
+					search_context.search_terms
+				) AS text_rank,
+				public.similarity(messages.content, search_context.query_text) AS trigram_rank
+			FROM conversations
+			INNER JOIN messages
+				ON messages.conversation_id = conversations.id
+				AND messages.user_id = conversations.user_id
+			CROSS JOIN search_context
+			WHERE conversations.user_id = ${userId}
+				AND messages.user_id = ${userId}
+				AND messages.role IN ('user', 'assistant')
+				AND messages.content ILIKE ${pattern}
+		),
+		matches AS (
+			SELECT * FROM title_matches
+			UNION ALL
+			SELECT * FROM message_matches
+		),
+		ranked_matches AS (
+			SELECT
+				matches.*,
+				row_number() OVER (
+					PARTITION BY matches.id
+					ORDER BY
+						matches.title_priority DESC,
+						matches.text_rank DESC,
+						matches.trigram_rank DESC,
+						matches.updated_at DESC
+				) AS match_position
+			FROM matches
+		)
+		SELECT
+			ranked_matches.id,
+			ranked_matches.title,
+			ranked_matches.matched_snippet AS "matchedSnippet"
+		FROM ranked_matches
+		WHERE ranked_matches.match_position = 1
+		ORDER BY
+			ranked_matches.title_priority DESC,
+			ranked_matches.text_rank DESC,
+			ranked_matches.trigram_rank DESC,
+			ranked_matches.updated_at DESC
+		LIMIT ${resultLimit}
+	`);
+
+	return results.map((result) => ({
+		id: result.id,
+		title: result.title,
+		matchedSnippet: result.matchedSnippet,
+	}));
+};
+
 export const createConversation = async (
 	userId: string,
 	input: CreateConversationInput,
@@ -335,6 +459,31 @@ export const updateConversation = async (
 
 	if (!conversation) throw ApiError.notFound('Conversation not found');
 	return conversation;
+};
+
+export const setInitialConversationTitleIfDefault = async (
+	userId: string,
+	conversationId: string,
+	title: string,
+): Promise<string | null> => {
+	const normalizedTitle = title.trim();
+	if (!normalizedTitle || normalizedTitle === DEFAULT_CONVERSATION_TITLE) {
+		return null;
+	}
+
+	const [conversation] = await getDb()
+		.update(conversationsTable)
+		.set({ title: normalizedTitle, updatedAt: new Date() })
+		.where(
+			and(
+				eq(conversationsTable.id, conversationId),
+				eq(conversationsTable.userId, userId),
+				eq(conversationsTable.title, DEFAULT_CONVERSATION_TITLE),
+			),
+		)
+		.returning({ title: conversationsTable.title });
+
+	return conversation?.title ?? null;
 };
 
 export const editConversationPrompt = async (
@@ -468,10 +617,14 @@ export const prepareChatCompletion = async (
 			role: 'system' | 'user' | 'assistant' | 'tool';
 			content: string;
 		}> = [];
+		let shouldGenerateTitle = !conversationId;
 
 		if (conversationId) {
 			const [conversation] = await tx
-				.select({ id: conversationsTable.id })
+				.select({
+					id: conversationsTable.id,
+					title: conversationsTable.title,
+				})
 				.from(conversationsTable)
 				.where(
 					and(
@@ -492,6 +645,9 @@ export const prepareChatCompletion = async (
 					),
 				)
 				.orderBy(asc(messagesTable.createdAt), asc(messagesTable.id));
+			shouldGenerateTitle =
+				conversation.title === DEFAULT_CONVERSATION_TITLE &&
+				priorMessages.length === 0;
 			priorMessages = priorMessages.filter((message) => message.role !== 'tool');
 		}
 
@@ -560,6 +716,7 @@ export const prepareChatCompletion = async (
 			quota,
 			promptBudget,
 			maxCompletionTokens,
+			shouldGenerateTitle,
 		};
 	});
 };

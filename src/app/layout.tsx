@@ -149,21 +149,21 @@ export default function RootLayout({
 							}}
 							toastOptions={{
 								classNames: {
-									toast: `group !rounded-2xl ${TOAST_SURFACE_CLASSES} !shadow-xl !backdrop-blur-md !p-5 !pr-10 !font-sans !items-start !gap-3.5`,
-									content: 'flex flex-col gap-1 min-w-0 flex-1',
+									toast: `group !rounded-xl ${TOAST_SURFACE_CLASSES} !shadow-xl !backdrop-blur-md !p-3.5 !pr-8 !font-sans !items-start !gap-2.5`,
+									content: 'flex flex-col gap-0.5 min-w-0 flex-1',
 									title:
 										'!text-sm !font-medium !leading-snug !text-slate-900 dark:!text-slate-100',
 									icon: '!mt-0.5 !h-4 !w-4 !shrink-0 flex items-center justify-center',
 									loader:
 										'!mt-0.5 !h-4 !w-4 !shrink-0 flex items-center justify-center !relative !inset-auto !transform-none',
 									actionButton:
-										'!mt-2 !h-7 !rounded-lg !bg-[var(--brand)] !px-3 !text-xs !font-medium !text-[var(--brand-foreground)] hover:opacity-90 !transition-opacity !shrink-0 !self-center',
+										'!mt-1.5 !h-6.5 !rounded-md !bg-[var(--brand)] !px-2.5 !text-xs !font-medium !text-[var(--brand-foreground)] hover:opacity-90 !transition-opacity !shrink-0 !self-center',
 									description:
-										'!text-xs !leading-relaxed !text-slate-600 dark:!text-blue-200/75',
+										'!text-xs !leading-normal !text-slate-600 dark:!text-blue-200/75',
 									cancelButton:
-										'!mt-2 !h-7 !rounded-lg !border !border-slate-300/90 !bg-slate-300/70 !px-3 !text-xs !font-medium !text-slate-800 hover:!bg-slate-300 dark:!border-[#12264d] dark:!bg-[#0b1936] dark:!text-blue-100 dark:hover:!bg-[#10244d] !transition-colors !shrink-0 !self-center',
+										'!mt-1.5 !h-6.5 !rounded-md !border !border-slate-300/90 !bg-slate-300/70 !px-2.5 !text-xs !font-medium !text-slate-800 hover:!bg-slate-300 dark:!border-[#12264d] dark:!bg-[#0b1936] dark:!text-blue-100 dark:!hover:!bg-[#10244d] !transition-colors !shrink-0 !self-center',
 									closeButton:
-										'!left-auto !right-3 !top-3 !transform-none !h-6 !w-6 !rounded-lg !border !border-transparent !bg-transparent !text-slate-600 hover:!border-slate-300/90 hover:!bg-slate-300/60 hover:!text-slate-900 dark:!text-blue-200/80 dark:hover:!border-[#12264d] dark:hover:!bg-[#0b1936] dark:hover:!text-white !transition-colors',
+										'!left-auto !right-2 !top-2 !transform-none !h-5 !w-5 !rounded-md !border !border-transparent !bg-transparent !text-slate-600 hover:!border-slate-300/90 hover:!bg-slate-300/60 hover:!text-slate-900 dark:!text-blue-200/80 dark:!hover:!border-[#12264d] dark:!hover:!bg-[#0b1936] dark:!hover:!text-white !transition-colors',
 									default: TOAST_SURFACE_CLASSES,
 									success: TOAST_SURFACE_CLASSES,
 									error: TOAST_SURFACE_CLASSES,

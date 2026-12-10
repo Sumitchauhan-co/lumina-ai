@@ -49,7 +49,10 @@ export function ChatSidebarHeader({
 
 	useEffect(() => {
 		if (!searchOpen) return;
-		const frame = window.requestAnimationFrame(syncSearchHeight);
+		const frame = window.requestAnimationFrame(() => {
+			syncSearchHeight();
+			searchTextareaRef.current?.focus();
+		});
 		return () => window.cancelAnimationFrame(frame);
 	}, [searchOpen, searchTerm, syncSearchHeight]);
 

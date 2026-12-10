@@ -17,10 +17,15 @@ const errorMessage = (error: unknown) =>
 		? error.message
 		: 'Push notifications could not be configured.';
 
-export function usePushNotifications() {
+export function usePushNotifications(
+	activeConversationId: string | null,
+	openConversation: (conversationId: string) => void,
+) {
 	const [enabled, setEnabled] = useState(false);
 	const [isLoading, setIsLoading] = useState(false);
 	const unsubscribeMessageRef = useRef<(() => void) | null>(null);
+	const activeConversationIdRef = useRef(activeConversationId);
+	const openConversationRef = useRef(openConversation);
 	const { mutateAsync: saveSubscription } = useMutation({
 		mutationFn: async (token: string) => {
 			await api.post('/api/notifications/subscription', { token });
@@ -33,6 +38,11 @@ export function usePushNotifications() {
 			});
 		},
 	});
+
+	useEffect(() => {
+		activeConversationIdRef.current = activeConversationId;
+		openConversationRef.current = openConversation;
+	}, [activeConversationId, openConversation]);
 
 	const configureNotifications = useCallback(
 		async (requestPermission: boolean) => {
@@ -88,21 +98,26 @@ export function usePushNotifications() {
 				await saveSubscription(token);
 				unsubscribeMessageRef.current?.();
 				unsubscribeMessageRef.current = onMessage(messaging, (payload) => {
+					if (document.visibilityState !== 'visible') return;
+
+					const conversationId = payload.data?.conversationId;
+					if (
+						conversationId &&
+						conversationId === activeConversationIdRef.current
+					) {
+						return;
+					}
+
 					const title = payload.data?.title || 'Lumina AI';
 					const body = payload.data?.body || 'You have an update.';
-					const link = payload.data?.link;
 					toast.info(title, {
 						description: body,
-						...(link
+						...(conversationId
 							? {
 									action: {
 										label: 'Open',
-										onClick: () => {
-											const target = new URL(link, window.location.origin);
-											if (target.origin === window.location.origin) {
-												window.location.assign(target.href);
-											}
-										},
+										onClick: () =>
+											openConversationRef.current(conversationId),
 									},
 								}
 							: {}),

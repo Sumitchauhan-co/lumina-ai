@@ -186,3 +186,12 @@
 		@apply font-sans;
 	}
 }
+
+@keyframes waveFlow {
+	0% {
+		stroke-dashoffset: 100;
+	}
+	100% {
+		stroke-dashoffset: -255;
+	}
+}

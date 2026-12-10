@@ -71,13 +71,14 @@ Generate future schema changes with `pnpm db:generate` and apply the checked-in
 migrations to the intended database with `pnpm db:migrate` before using these
 endpoints. Do not mix test and live database credentials.
 
-## Presence-aware push notifications
+## Push notifications
 
-Presence is stored per authenticated tab in PostgreSQL. Visible, focused tabs
-send a heartbeat every 20 seconds; records expire after 45 seconds. Chat
-completion pushes are skipped while any tab is active on the matching page and
-conversation. Enable push notifications from the chat header to receive
-completion alerts while away.
+Chat completion pushes are sent to registered devices. The browser suppresses
+system notifications while a tab is visible and shows an in-app toast when the
+user is viewing a different conversation. The service worker displays system
+notifications while the app is in the background and avoids duplicating alerts
+for an already-visible conversation. Enable push notifications from the chat
+header to receive completion alerts while away.
 
 Configure a Firebase Web App and enable Firebase Cloud Messaging. Add these
 client-exposed values to the app environment:
@@ -99,8 +100,8 @@ Default Credentials can be used instead by setting `FIREBASE_ADMIN_PROJECT_ID`
 and `GOOGLE_APPLICATION_CREDENTIALS`. Set `NEXT_PUBLIC_URL` to the canonical
 HTTPS app origin so notification links return to the correct deployment.
 
-Generate and apply the presence/subscription schema migration with
-`pnpm db:generate` and `pnpm db:migrate` before enabling presence or push.
+Apply the latest migration with `pnpm db:migrate` to remove the legacy presence
+table.
 
 ## Learn More
 

@@ -21,7 +21,7 @@ const FAQ_ITEMS: FaqItem[] = [
 		id: 'tokens',
 		question: 'How do the free tokens work?',
 		answer:
-			'Free accounts receive 1,000 tokens once for lifetime use, with no monthly reset. Pro accounts receive a separate monthly token allowance. You can check your plan status, used tokens, and remaining balance from the workspace usage view.',
+			'Free accounts receive 500 tokens once for lifetime use, with no monthly reset. Pro accounts receive a separate monthly token allowance. You can check your plan status, used tokens, and remaining balance from the workspace usage view.',
 	},
 	{
 		id: 'python-sandbox',

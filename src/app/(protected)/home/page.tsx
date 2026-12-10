@@ -1,7 +1,7 @@
-import { LoaderCircle } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import ChatWorkspace from '@/components/chat/ChatWorkspace';
+import Loader from '@/components/loader';
 
 export const metadata: Metadata = {
 	title: 'Workspace Chat',
@@ -17,10 +17,7 @@ function WorkspaceFallback() {
 			className="flex min-h-96 flex-1 flex-col items-center justify-center gap-4 text-muted-foreground"
 			aria-live="polite"
 		>
-			<LoaderCircle
-				className="h-10 w-10 animate-spin text-blue-600 dark:text-blue-400"
-				aria-hidden="true"
-			/>
+			<Loader />
 			<p>Loading your interactive workspace…</p>
 		</div>
 	);

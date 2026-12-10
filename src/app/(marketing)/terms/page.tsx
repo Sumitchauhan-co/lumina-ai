@@ -22,7 +22,7 @@ const TERMS_SECTIONS: LegalSection[] = [
 		id: 'workspace-and-tokens',
 		title: 'Workspace Access & Tokens',
 		content: [
-			'Lumina AI provides access to supported large language models, prompt starters, and a browser-based Python sandbox. Free accounts receive a one-time lifetime allowance of 1,000 tokens. Pro accounts receive a monthly token allowance that renews with the subscription cycle.',
+			'Lumina AI provides access to supported large language models, prompt starters, and a browser-based Python sandbox. Free accounts receive a one-time lifetime allowance of 500 tokens. Pro accounts receive a monthly token allowance that renews with the subscription cycle.',
 			'Unused Pro monthly tokens do not roll over to subsequent billing cycles. Model availability and token consumption rates may vary depending on the selected model and workspace plan.',
 		],
 	},

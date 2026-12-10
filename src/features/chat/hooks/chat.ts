@@ -34,6 +34,7 @@ interface ApiEnvelope<T> {
 
 export type ChatStreamEvent =
 	| { type: 'meta'; conversationId: string; model: string }
+	| { type: 'title'; conversationId: string; title: string }
 	| { type: 'delta'; content: string }
 	| { type: 'done'; usage?: { totalTokens?: number } }
 	| { type: 'error'; message: string; code?: string };
@@ -219,6 +220,17 @@ const parseSseFrame = (frame: string): ChatStreamEvent | null => {
 			type: 'meta',
 			conversationId: payload.conversationId,
 			model: typeof payload.model === 'string' ? payload.model : '',
+		};
+	}
+	if (
+		eventType === 'title' &&
+		typeof payload.conversationId === 'string' &&
+		typeof payload.title === 'string'
+	) {
+		return {
+			type: 'title',
+			conversationId: payload.conversationId,
+			title: payload.title,
 		};
 	}
 	if (eventType === 'delta' && typeof payload.content === 'string') {

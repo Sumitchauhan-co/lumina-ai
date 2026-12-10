@@ -164,6 +164,12 @@ export type NewConversation = z.infer<typeof insertConversationSchema>;
 export type ChatMessage = z.infer<typeof selectMessageSchema>;
 export type NewChatMessage = z.infer<typeof insertMessageSchema>;
 
+export interface ConversationSearchResult {
+	id: string;
+	title: string;
+	matchedSnippet: string | null;
+}
+
 export type CreateConversationInput = z.infer<typeof createConversationSchema>;
 export type UpdateConversationInput = z.infer<typeof updateConversationSchema>;
 export type EditMessageInput = z.infer<typeof editMessageSchema>;

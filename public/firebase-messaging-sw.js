@@ -9,19 +9,35 @@ if (configValue) {
 	firebase.initializeApp(JSON.parse(configValue));
 	const messaging = firebase.messaging();
 
-	messaging.onBackgroundMessage((payload) => {
+	messaging.onBackgroundMessage(async (payload) => {
 		const data = payload.data ?? {};
-		if (data.inAppOnly === 'true') return;
+		const windows = await self.clients.matchAll({
+			type: 'window',
+			includeUncontrolled: true,
+		});
+		const hasVisibleWindow = windows.some(
+			(client) => client.visibilityState === 'visible',
+		);
+		if (hasVisibleWindow) return;
+
 		return self.registration.showNotification(data.title || 'Lumina AI', {
 			body: data.body || 'You have an update.',
 			icon: '/icon.png',
-			data: { link: data.link || '/' },
+			data: {
+				link: data.link || '/home',
+				conversationId: data.conversationId || '',
+			},
 		});
 	});
 
 	self.addEventListener('notificationclick', (event) => {
 		event.notification.close();
-		const link = event.notification.data?.link || '/';
+		const conversationId = event.notification.data?.conversationId;
+		const link =
+			event.notification.data?.link ||
+			(conversationId
+				? `/home?conversationId=${encodeURIComponent(conversationId)}`
+				: '/home');
 		const target = new URL(link, self.location.origin);
 
 		event.waitUntil(

@@ -26,6 +26,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from '@/components/ui/popover';
+import Loader from '../loader';
 
 export interface ChatItem {
 	id: string;
@@ -73,10 +74,7 @@ export function ChatSectionLoadingSpinner({
 			aria-live="polite"
 			className="flex min-h-96 flex-1 flex-col items-center justify-center gap-4 text-muted-foreground"
 		>
-			<LoaderCircle
-				className="h-10 w-10 animate-spin text-blue-600 dark:text-blue-400"
-				aria-hidden="true"
-			/>
+			<Loader />
 			<p>{label}</p>
 		</div>
 	);

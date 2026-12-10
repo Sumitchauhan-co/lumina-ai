@@ -56,7 +56,7 @@ export function PlanComparisonCards({
 				</CardHeader>
 				<CardContent className="space-y-2 text-sm text-muted-foreground">
 					<p className="text-base font-semibold text-foreground">
-						1,000 lifetime tokens
+						500 lifetime tokens
 					</p>
 					<p>• Standard model access via OpenRouter</p>
 					<p>• No monthly token reset</p>
@@ -111,9 +111,9 @@ export function PlanComparisonCards({
 							? 'Pro Pass Active'
 							: isCheckoutBlocked
 								? 'Subscription Processing'
-							: isStartingCheckout
-								? 'Opening Checkout...'
-								: 'Upgrade to Pro'}
+								: isStartingCheckout
+									? 'Opening Checkout...'
+									: 'Upgrade to Pro'}
 					</Button>
 				</CardFooter>
 			</Card>

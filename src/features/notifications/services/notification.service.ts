@@ -5,19 +5,12 @@ import {
 	initializeApp,
 } from 'firebase-admin/app';
 import { getMessaging, type Messaging } from 'firebase-admin/messaging';
-import { and, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { getDb } from '@/db';
-import {
-	pushSubscriptionsTable,
-	userPresenceTable,
-} from '@/db/notification.schema';
-import type { PresenceUpdateInput } from '@/features/notifications/models/notification.model';
+import { pushSubscriptionsTable } from '@/db/notification.schema';
 
-const PRESENCE_TTL_MS = 45_000;
-
-export interface PresenceAwareNotification {
+export interface PushNotification {
 	userId: string;
-	page: string;
 	conversationId?: string | null;
 	title: string;
 	body: string;
@@ -68,89 +61,6 @@ const getMessagingClient = (): Messaging | null => {
 	return null;
 };
 
-export const updateUserPresence = async (
-	userId: string,
-	input: PresenceUpdateInput,
-) => {
-	const db = getDb();
-	if (!input.active) {
-		await db
-			.delete(userPresenceTable)
-			.where(
-				and(
-					eq(userPresenceTable.userId, userId),
-					eq(userPresenceTable.tabId, input.tabId),
-				),
-			);
-		return;
-	}
-
-	const now = new Date();
-	await db
-		.delete(userPresenceTable)
-		.where(
-			and(
-				eq(userPresenceTable.userId, userId),
-				lte(userPresenceTable.expiresAt, now),
-			),
-		);
-
-	await db
-		.insert(userPresenceTable)
-		.values({
-			userId,
-			tabId: input.tabId,
-			page: input.page,
-			conversationId: input.conversationId ?? null,
-			expiresAt: new Date(now.getTime() + PRESENCE_TTL_MS),
-			updatedAt: now,
-		})
-		.onConflictDoUpdate({
-			target: [userPresenceTable.userId, userPresenceTable.tabId],
-			set: {
-				page: input.page,
-				conversationId: input.conversationId ?? null,
-				expiresAt: new Date(now.getTime() + PRESENCE_TTL_MS),
-				updatedAt: now,
-			},
-		});
-};
-
-export const hasActivePresence = async (
-	userId: string,
-	page: string,
-	conversationId?: string | null,
-) => {
-	const db = getDb();
-	const now = new Date();
-	await db
-		.delete(userPresenceTable)
-		.where(
-			and(
-				eq(userPresenceTable.userId, userId),
-				lte(userPresenceTable.expiresAt, now),
-			),
-		);
-
-	const scopeCondition = conversationId
-		? eq(userPresenceTable.conversationId, conversationId)
-		: isNull(userPresenceTable.conversationId);
-	const [presence] = await db
-		.select({ tabId: userPresenceTable.tabId })
-		.from(userPresenceTable)
-		.where(
-			and(
-				eq(userPresenceTable.userId, userId),
-				eq(userPresenceTable.page, page),
-				gt(userPresenceTable.expiresAt, now),
-				scopeCondition,
-			),
-		)
-		.limit(1);
-
-	return Boolean(presence);
-};
-
 export const savePushSubscription = async (userId: string, token: string) => {
 	const now = new Date();
 	await getDb()
@@ -184,47 +94,21 @@ const removeInvalidTokens = async (userId: string, tokens: string[]) => {
 		);
 };
 
-export const dispatchPresenceAwareNotification = async (
-	notification: PresenceAwareNotification,
+export const dispatchPushNotification = async (
+	notification: PushNotification,
 ) => {
 	const subscriptions = await getDb()
 		.select({ token: pushSubscriptionsTable.token })
 		.from(pushSubscriptionsTable)
 		.where(eq(pushSubscriptionsTable.userId, notification.userId));
-	if (!subscriptions.length) {
-		const active = await hasActivePresence(
-			notification.userId,
-			notification.page,
-			notification.conversationId,
-		);
-		return active
-			? { status: 'delivered-in-app' as const }
-			: { status: 'no-subscriptions' as const };
-	}
+	if (!subscriptions.length) return { status: 'no-subscriptions' as const };
 
 	const messaging = getMessagingClient();
-	if (!messaging) {
-		const active = await hasActivePresence(
-			notification.userId,
-			notification.page,
-			notification.conversationId,
-		);
-		return active
-			? { status: 'delivered-in-app' as const }
-			: { status: 'push-unavailable' as const };
-	}
-	const active = await hasActivePresence(
-		notification.userId,
-		notification.page,
-		notification.conversationId,
-	);
+	if (!messaging) return { status: 'push-unavailable' as const };
 
 	const target = new URL(
-		notification.page,
-		process.env.NEXT_PUBLIC_URL ??
-			(process.env.NEXT_PUBLIC_URL
-				? `https://${process.env.NEXT_PUBLIC_URL}`
-				: 'http://localhost:3000'),
+		'/home',
+		process.env.NEXT_PUBLIC_URL ?? 'http://localhost:3000',
 	);
 	if (notification.conversationId) {
 		target.searchParams.set('conversationId', notification.conversationId);
@@ -236,11 +120,9 @@ export const dispatchPresenceAwareNotification = async (
 	let sendFailureCount = 0;
 	const messageData = {
 		link: target.toString(),
-		page: notification.page,
 		conversationId: notification.conversationId ?? '',
 		title: notification.title,
 		body: notification.body,
-		inAppOnly: String(active),
 	};
 
 	for (let offset = 0; offset < tokens.length; offset += 500) {
@@ -276,7 +158,5 @@ export const dispatchPresenceAwareNotification = async (
 	if (sendSuccessCount === 0) {
 		throw new Error('Firebase push delivery failed for all subscriptions.');
 	}
-	return active
-		? { status: 'delivered-in-app' as const }
-		: { status: 'sent' as const };
+	return { status: 'sent' as const };
 };

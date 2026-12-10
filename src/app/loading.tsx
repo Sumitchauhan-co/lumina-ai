@@ -1,4 +1,5 @@
 import Lumina from '@/components/icon';
+import Loader from '@/components/loader';
 
 export default function Loading() {
 	return (
@@ -19,10 +20,8 @@ export default function Loading() {
 					</p>
 				</div>
 
-				{/* Custom Animated Progress Bar */}
-				<div className="w-full bg-background/70 border border-border/80 rounded-full h-1.5 overflow-hidden p-0.5 shadow-inner">
-					<div className="h-full bg-gradient-to-r from-blue-600 via-cyan-400 to-blue-600 rounded-full animate-[shimmer_2s_infinite_linear] bg-[length:200%_100%]" />
-				</div>
+				{/* Loader */}
+				<Loader />
 			</div>
 		</div>
 	);
