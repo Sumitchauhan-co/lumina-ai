@@ -9,6 +9,19 @@ import {
 import { create } from 'zustand';
 import { devtools, persist } from 'zustand/middleware';
 
+interface ChatState {
+	activeChatId: string | null;
+	setActiveChatId: (chatId: string | null) => void;
+}
+
+export const useChatStore = create<ChatState>()(
+	devtools((set) => ({
+		activeChatId: null,
+		setActiveChatId: (activeChatId) =>
+			set({ activeChatId }, false, 'chat/setActiveChatId'),
+	})),
+);
+
 export type UserRole = 'user' | 'admin' | 'guest';
 
 export interface UserProfile {

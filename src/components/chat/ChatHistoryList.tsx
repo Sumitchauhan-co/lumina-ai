@@ -26,6 +26,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from '@/components/ui/popover';
+import { useChatStore } from '@/store/store';
 import Loader from '../loader';
 
 export interface ChatItem {
@@ -122,12 +123,13 @@ export function ChatHistoryList({
 	const [pendingDeleteChat, setPendingDeleteChat] = useState<ChatItem | null>(
 		null,
 	);
-	const [localSelectingChatId, setLocalSelectingChatId] = useState<
-		string | null
-	>(null);
 	const renameTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-	const activeSelectingChatId = externalSelectingChatId ?? localSelectingChatId;
+	const activeChatId = useChatStore((s) => s.activeChatId);
+	const setActiveChatId = useChatStore((s) => s.setActiveChatId);
+
+	const activeSelectingChatId =
+		externalSelectingChatId ?? (isLoadingChat ? activeChatId : null);
 	const hasAnyChats = histories.some((section) => section.chats.length > 0);
 
 	const syncRenameHeight = useCallback(() => {
@@ -139,16 +141,6 @@ export function ChatHistoryList({
 		const frame = window.requestAnimationFrame(syncRenameHeight);
 		return () => window.cancelAnimationFrame(frame);
 	}, [editingChatId, editTitle, syncRenameHeight]);
-
-	useEffect(() => {
-		if (!localSelectingChatId) return;
-		const selectedChat = histories
-			.flatMap((section) => section.chats)
-			.find((chat) => chat.id === localSelectingChatId);
-		if (!selectedChat || selectedChat.active || !isLoadingChat) {
-			setLocalSelectingChatId(null);
-		}
-	}, [histories, isLoadingChat, localSelectingChatId]);
 
 	const closeRenamePopover = (e?: React.SyntheticEvent) => {
 		e?.stopPropagation();
@@ -169,7 +161,7 @@ export function ChatHistoryList({
 		if (openMenuChatId === chatId || editingChatId === chatId) {
 			return;
 		}
-		setLocalSelectingChatId(chatId);
+		setActiveChatId(chatId);
 		handleSelectChat(chatId);
 	};
 
@@ -197,9 +189,11 @@ export function ChatHistoryList({
 							{section.chats.map((chat: ChatItem) => {
 								const isMenuOpen = openMenuChatId === chat.id;
 								const isRenamingThisChat = editingChatId === chat.id;
+								const isActiveChat =
+									Boolean(chat.active) || chat.id === activeChatId;
 								const isChatLoading =
 									activeSelectingChatId === chat.id ||
-									(isLoadingChat && Boolean(chat.active));
+									(isLoadingChat && isActiveChat);
 
 								return (
 									<div
@@ -207,7 +201,7 @@ export function ChatHistoryList({
 										onClick={(e) => onChatRowClick(e, chat.id)}
 										aria-busy={isChatLoading}
 										className={`group relative flex cursor-pointer items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-sm transition-all ${!sidebarOpen ? 'h-11 w-11 justify-center p-0' : 'w-full'} ${
-											chat.active && sidebarOpen
+											isActiveChat && sidebarOpen
 												? 'border border-border bg-accent font-medium text-accent-foreground shadow-sm dark:bg-zinc-800/90 dark:text-white'
 												: 'text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-zinc-800/40 dark:hover:text-white'
 										} `}
@@ -221,7 +215,7 @@ export function ChatHistoryList({
 												/>
 											) : (
 												<MessageCircle
-													className={`h-4 w-4 shrink-0 ${chat.active && sidebarOpen ? 'text-indigo-400' : 'text-muted-foreground'}`}
+													className={`h-4 w-4 shrink-0 ${isActiveChat && sidebarOpen ? 'text-indigo-400' : 'text-muted-foreground'}`}
 												/>
 											)}
 

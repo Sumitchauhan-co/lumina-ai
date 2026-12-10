@@ -113,6 +113,7 @@ export function ChatSidebarHeader({
 												if (e.key === 'Enter' && !e.shiftKey) {
 													e.preventDefault();
 												} else if (e.key === 'Escape') {
+													setSearchTerm('');
 													setSearchOpen(false);
 												}
 											}}
@@ -128,6 +129,7 @@ export function ChatSidebarHeader({
 								type="button"
 								onClick={(e) => {
 									e.stopPropagation();
+									setSearchTerm('');
 									setSearchOpen(false);
 									setSidebarOpen(false);
 								}}

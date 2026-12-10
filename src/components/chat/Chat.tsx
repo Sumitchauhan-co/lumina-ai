@@ -12,6 +12,7 @@ interface SelectedModel {
 }
 
 interface ChatProps {
+	conversationId: string | null;
 	messages: ChatMessage[];
 	isGenerating: boolean;
 	selectedModel: SelectedModel;
@@ -28,6 +29,7 @@ interface ChatProps {
 }
 
 export default function Chat({
+	conversationId,
 	messages,
 	isGenerating,
 	selectedModel,
@@ -44,6 +46,7 @@ export default function Chat({
 }: ChatProps) {
 	return (
 		<div
+			key={conversationId ?? 'new-chat'}
 			className="scrollbar-thin scrollbar-thumb-zinc-800 absolute inset-0 space-y-6 overflow-y-auto p-4 md:p-6"
 			style={{ paddingBottom: bottomInset + 24 }}
 		>

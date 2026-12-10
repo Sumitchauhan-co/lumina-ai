@@ -1,9 +1,8 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
 import React, { useEffect, useState } from 'react';
-import type { ConversationSearchResult } from '@/features/chat/models/chat.model';
-import api from '@/utils/api';
+import { useSearchConversations } from '@/features/chat/hooks/chat';
+import { useChatStore } from '@/store/store';
 import {
 	type ChatHistorySection,
 	type ChatItem,
@@ -20,6 +19,7 @@ interface ChatSidebarProps {
 	histories: ChatHistorySection[];
 	hasMoreConversations: boolean;
 	isLoadingMoreConversations: boolean;
+	isLoadingChat: boolean;
 	onLoadMoreConversations: () => void;
 	tokenUsage: SidebarTokenUsage;
 	handleNewChat: () => void;
@@ -35,6 +35,32 @@ interface ChatSidebarProps {
 	setEditTitle: (title: string) => void;
 }
 
+const escapeRegExp = (value: string) =>
+	value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function HighlightMatch({ text, query }: { text: string; query: string }) {
+	const trimmed = query.trim();
+	if (!trimmed) return <>{text}</>;
+
+	const parts = text.split(new RegExp(`(${escapeRegExp(trimmed)})`, 'gi'));
+	return (
+		<>
+			{parts.map((part, i) =>
+				part.toLowerCase() === trimmed.toLowerCase() ? (
+					<mark
+						key={`${part}-${i}`}
+						className="rounded bg-[var(--brand,#2563EB)]/20 px-0.5 font-medium text-foreground"
+					>
+						{part}
+					</mark>
+				) : (
+					<span key={`${part}-${i}`}>{part}</span>
+				),
+			)}
+		</>
+	);
+}
+
 export default function ChatSidebar({
 	sidebarOpen,
 	setSidebarOpen,
@@ -43,6 +69,7 @@ export default function ChatSidebar({
 	histories,
 	hasMoreConversations,
 	isLoadingMoreConversations,
+	isLoadingChat,
 	onLoadMoreConversations,
 	tokenUsage,
 	handleNewChat,
@@ -58,8 +85,9 @@ export default function ChatSidebar({
 	const [searchTerm, setSearchTerm] = useState('');
 	const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
 	const trimmedSearchTerm = searchTerm.trim();
+	const effectiveDebouncedTerm = searchOpen ? debouncedSearchTerm : '';
 	const isSearchMode = searchOpen && trimmedSearchTerm.length > 0;
-	const isDebouncing = trimmedSearchTerm !== debouncedSearchTerm;
+	const isDebouncing = trimmedSearchTerm !== effectiveDebouncedTerm;
 
 	useEffect(() => {
 		const timeoutId = window.setTimeout(
@@ -73,12 +101,11 @@ export default function ChatSidebar({
 		const handleSearchShortcut = (event: KeyboardEvent) => {
 			if (event.key === 'Escape' && searchOpen) {
 				setSearchOpen(false);
+				setSearchTerm('');
+				setDebouncedSearchTerm('');
 				return;
 			}
-			if (
-				(event.ctrlKey || event.metaKey) &&
-				event.key.toLowerCase() === 'k'
-			) {
+			if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
 				event.preventDefault();
 				setSidebarOpen(true);
 				setSearchOpen(true);
@@ -88,23 +115,26 @@ export default function ChatSidebar({
 		return () => window.removeEventListener('keydown', handleSearchShortcut);
 	}, [searchOpen, setSidebarOpen]);
 
-	const searchQuery = useQuery({
-		queryKey: ['conversations', 'search', debouncedSearchTerm],
-		queryFn: async () => {
-			const response = await api.get<{ results: ConversationSearchResult[] }>(
-				'/api/conversations/search',
-				{ params: { q: debouncedSearchTerm } },
-			);
-			return response.data.results;
-		},
-		enabled: searchOpen && debouncedSearchTerm.length >= 2,
-		staleTime: 30_000,
-	});
+	const searchQuery = useSearchConversations(
+		effectiveDebouncedTerm,
+		searchOpen,
+	);
+
+	const handleSearchOpenChange = (nextOpen: boolean) => {
+		setSearchOpen(nextOpen);
+		if (!nextOpen) {
+			setSearchTerm('');
+			setDebouncedSearchTerm('');
+		}
+	};
 
 	const selectSearchResult = (conversationId: string) => {
-		handleSelectChat(conversationId);
-		setSearchOpen(false);
+		useChatStore.getState().setActiveChatId(conversationId);
 		setSearchTerm('');
+		setDebouncedSearchTerm('');
+		setSearchOpen(false);
+		setMobileMenuOpen(false);
+		handleSelectChat(conversationId);
 	};
 
 	return (
@@ -124,7 +154,7 @@ export default function ChatSidebar({
 					setSidebarOpen={setSidebarOpen}
 					setMobileMenuOpen={setMobileMenuOpen}
 					searchOpen={searchOpen}
-					setSearchOpen={setSearchOpen}
+					setSearchOpen={handleSearchOpenChange}
 					searchTerm={searchTerm}
 					setSearchTerm={setSearchTerm}
 					handleNewChat={handleNewChat}
@@ -133,6 +163,7 @@ export default function ChatSidebar({
 				{isSearchMode ? (
 					<div
 						role="region"
+						data-search-results="true"
 						className="flex-1 space-y-2 overflow-y-auto px-2.5 py-2"
 						aria-label="Conversation search results"
 					>
@@ -141,11 +172,17 @@ export default function ChatSidebar({
 								Enter at least 2 characters to search.
 							</p>
 						) : isDebouncing || searchQuery.isFetching ? (
-							<p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+							<p
+								role="status"
+								className="px-2 py-2 text-xs text-muted-foreground"
+							>
 								Searching conversations…
 							</p>
 						) : searchQuery.isError ? (
-							<p role="alert" className="px-2 py-2 text-xs text-destructive">
+							<p
+								role="alert"
+								className="px-2 py-2 text-xs text-destructive"
+							>
 								Could not search conversations. Please try again.
 							</p>
 						) : searchQuery.data?.length ? (
@@ -153,22 +190,42 @@ export default function ChatSidebar({
 								<button
 									key={result.id}
 									type="button"
-									onClick={() => selectSearchResult(result.id)}
-									className="flex w-full flex-col items-start gap-1 rounded-xl px-2.5 py-2 text-left transition hover:bg-muted focus-visible:bg-muted focus-visible:outline-none dark:hover:bg-zinc-800/60 dark:focus-visible:bg-zinc-800/60"
+									onPointerDown={(e) => {
+										if (e.button !== 0) return;
+										e.preventDefault();
+										e.stopPropagation();
+										selectSearchResult(result.id);
+									}}
+									onKeyDown={(e) => {
+										if (e.key === 'Enter' || e.key === ' ') {
+											e.preventDefault();
+											selectSearchResult(result.id);
+										}
+									}}
+									className="flex w-full cursor-pointer flex-col items-start gap-1 rounded-xl px-2.5 py-2 text-left transition hover:bg-muted focus-visible:bg-muted focus-visible:outline-none dark:hover:bg-zinc-800/60 dark:focus-visible:bg-zinc-800/60"
 									aria-label={`Open conversation: ${result.title}`}
 								>
 									<span className="w-full truncate text-sm font-medium text-foreground">
-										{result.title}
+										<HighlightMatch
+											text={result.title || 'New Chat'}
+											query={effectiveDebouncedTerm}
+										/>
 									</span>
 									{result.matchedSnippet && (
 										<span className="line-clamp-2 text-xs text-muted-foreground">
-											{result.matchedSnippet}
+											<HighlightMatch
+												text={result.matchedSnippet}
+												query={effectiveDebouncedTerm}
+											/>
 										</span>
 									)}
 								</button>
 							))
 						) : (
-							<p role="status" className="px-2 py-2 text-xs text-muted-foreground">
+							<p
+								role="status"
+								className="px-2 py-2 text-xs text-muted-foreground"
+							>
 								No matching conversations found.
 							</p>
 						)}
@@ -180,6 +237,7 @@ export default function ChatSidebar({
 						histories={histories}
 						hasMoreConversations={hasMoreConversations}
 						isLoadingMoreConversations={isLoadingMoreConversations}
+						isLoadingChat={isLoadingChat}
 						onLoadMoreConversations={onLoadMoreConversations}
 						handleSelectChat={handleSelectChat}
 						handleStartEdit={handleStartEdit}
