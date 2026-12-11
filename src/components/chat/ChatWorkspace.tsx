@@ -75,7 +75,7 @@ export default function ChatWorkspace() {
 								type="button"
 								disabled={workspace.pushNotifications.isLoading}
 								onClick={() => void workspace.pushNotifications.enable()}
-								className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+								className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
 								title="Enable notifications when you are away"
 							>
 								<BellOff className="h-3.5 w-3.5" />
@@ -90,9 +90,10 @@ export default function ChatWorkspace() {
 							<button
 								type="button"
 								onClick={workspace.handleOpenDashboard}
-								className="hidden cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-700 transition hover:bg-amber-500/20 sm:flex dark:text-amber-300"
+								className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs font-medium text-amber-700 transition hover:bg-amber-500/20 sm:px-3 dark:text-amber-300"
 							>
-								<Zap className="h-3.5 w-3.5" /> Upgrade Pro
+								<Zap className="h-3.5 w-3.5 shrink-0" />
+								<span>Upgrade Pro</span>
 							</button>
 						)}
 						<ModeToggle />

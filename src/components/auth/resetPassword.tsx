@@ -27,10 +27,7 @@ interface ResetPasswordFormValues {
 	confirmPassword: string;
 }
 
-export default function ResetPassword({
-	token,
-	onSubmit,
-}: ResetPasswordProps) {
+export default function ResetPassword({ token, onSubmit }: ResetPasswordProps) {
 	const router = useRouter();
 	const [showPassword, setShowPassword] = useState(false);
 	const [success, setSuccess] = useState(false);
@@ -104,7 +101,7 @@ export default function ResetPassword({
 						<button
 							type="button"
 							onClick={() => router.push('/sign-in')}
-							className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#2563EB] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all cursor-pointer"
+							className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-bg text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all cursor-pointer"
 						>
 							<span>Continue to Sign In</span>
 							<ArrowRight className="h-4 w-4" />
@@ -208,7 +205,7 @@ export default function ResetPassword({
 						<button
 							type="submit"
 							disabled={isSubmitting || resetPassword.isPending}
-							className="w-full flex items-center justify-center gap-2 mt-2 py-2.5 px-4 rounded-xl bg-[#2563EB] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 disabled:opacity-50 cursor-pointer"
+							className="w-full flex items-center justify-center gap-2 mt-2 py-2.5 px-4 rounded-xl bg-brand text-white font-semibold text-xs sm:text-sm shadow-lg shadow-blue-600/25 hover:bg-blue-700 active:scale-[0.98] transition-all duration-150 disabled:opacity-50 cursor-pointer"
 						>
 							{isSubmitting || resetPassword.isPending ? (
 								<Loader2 className="h-4 w-4 animate-spin" />

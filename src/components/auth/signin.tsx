@@ -174,7 +174,7 @@ export default function SignIn() {
 					<button
 						type="submit"
 						disabled={isSubmitting || signin.isPending}
-						className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50 sm:text-sm"
+						className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 transition-all duration-150 hover:bg-blue-700 active:scale-[0.98] disabled:opacity-50 sm:text-sm"
 					>
 						{isSubmitting || signin.isPending ? (
 							<Loader2 className="h-4 w-4 animate-spin" />

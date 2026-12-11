@@ -49,7 +49,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
 				part.toLowerCase() === trimmed.toLowerCase() ? (
 					<mark
 						key={`${part}-${i}`}
-						className="rounded bg-[var(--brand,#2563EB)]/20 px-0.5 font-medium text-foreground"
+						className="rounded bg-[var(--brand)]/20 px-0.5 font-medium text-foreground"
 					>
 						{part}
 					</mark>
